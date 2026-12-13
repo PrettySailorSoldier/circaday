@@ -33,8 +33,9 @@ These prompts change the model from **profile → schedule** to **profile + logg
 | 9 | Second review | .env untracked, config refresh, quiz resume, password reset, energy memory, protect/adapt helpers, dead code |
 | 10 | Calmer dashboard + environment | One helper card at a time for sensory-sensitive users; quiz environment pre-fills Mirror |
 | 11 | Ethereal iridescent glass UI | Aurora backdrop, glass panels, iridescent primary buttons, compartment corners, floating nav |
+| 12 | Glass polish | Readable hint text; no sticky hover lift on phones |
 
-**For the Claude Code loop:** run P0 through 11 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
+**For the Claude Code loop:** run P0 through 12 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
 
 **Note:** this starts Supabase fresh. Test accounts and data in Appwrite are not copied over, so you'll sign up again.
 
@@ -5076,6 +5077,42 @@ EDGE CASES:
 - Safari needs the `-webkit-backdrop-filter` prefix (included).
 - If a component sets its own inline `boxShadow`, it keeps it (inline wins). That's fine.
 - No behaviour changes: if something looks like it needs a logic change to fit the design, leave it and report it instead.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 12 — Glass polish: readable hint text + no sticky hover on phones
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. Prompt 11 added the iridescent glass UI. A review found two small problems. Fix only these, and only in `src/styles/global.css`.
+
+1. **`--text-muted` is about 3.3–4.2:1 over glass.** It's used for real information, not just decoration: section labels, hints, the energy chip label, start-helper tips, empty states. Raise it so it reaches at least 4.5:1 on a single glass layer over the brightest part of the aurora, while staying visibly dimmer than `--text-secondary` (`#c2c0d8`). Start with `#b3b1cb`. Check it with DevTools' contrast checker. If it still falls short, step it lighter until it passes, and note the final value in the commit message.
+2. **The hover lift sticks on touchscreens.** After tapping a glass button on a phone, it stays lifted because mobile browsers keep `:hover` until you tap elsewhere. Wrap ONLY the `:hover` rule in a hover-capable media query. Keep `:focus-visible` (for keyboards) and `:active` (the press) working everywhere:
+
+```css
+@media (hover: hover) and (pointer: fine) {
+  button[style*="var(--bg-elevated)"]:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+  }
+}
+button[style*="var(--bg-elevated)"]:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+}
+```
+
+(These replace the combined `:hover, :focus-visible` rule from Prompt 11. Leave the `:active` rule as it is.)
+
+FILE SCOPE: MODIFY `src/styles/global.css` only. DO NOT CHANGE anything else.
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. `--text-muted` measures at least 4.5:1 on glass over the brightest aurora spot, and still looks dimmer than secondary text.
+3. On a phone (or DevTools device mode with touch), tapping a glass button presses and releases without staying lifted. With a mouse, hover still lifts it. Keyboard Tab focus still lifts it.
 
 ===== COPY TO HERE =====
 
