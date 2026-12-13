@@ -20,6 +20,8 @@ import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
+import { supabase, isRecoveryLink } from './lib/supabase'
+import SetNewPassword from './components/SetNewPassword'
 import NextCommitment from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
 import StartHelper from './components/home/StartHelper'
@@ -113,6 +115,14 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
               >
                 {tone === 'invitational' ? 'Start a session?' : 'Start Guided Session'}
               </button>
+              {toolConfig?.adaptHelp && (
+                <button
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}
+                  onClick={() => handleLayoutChange('deck')}
+                >
+                  {tone === 'invitational' ? 'Plan stopped fitting? You could switch to pick-one mode.' : 'Plan fell apart? Switch to pick-one mode.'}
+                </button>
+              )}
             </div>
           )}
         </>
@@ -135,7 +145,11 @@ function getTimeOfDay() {
 function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const { archetype, profile, loading, reload } = useArchetype()
-  const { config: toolConfig } = useToolConfig(profile)
+  const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)
+  // Pick up new sleep logs / Mirror sessions whenever the dashboard is opened
+  useEffect(() => {
+    if (activeTab === 'dashboard') refreshToolConfig()
+  }, [activeTab, refreshToolConfig])
   
   // Session State Lifted
   const [isSessionActive, setIsSessionActive] = useState(false)
@@ -251,9 +265,17 @@ export default function App() {
   const [quizScores, setQuizScores] = useState(null)
   const [savedProfile, setSavedProfile] = useState(null)
   const navigate = useNavigate()
+  const [recovering, setRecovering] = useState(isRecoveryLink)
 
   useEffect(() => {
     checkSession()
+  }, [])
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+    })
+    return () => subscription.unsubscribe()
   }, [])
 
   async function checkSession() {
@@ -274,7 +296,7 @@ export default function App() {
     setLoading(false)
   }
 
-  // QuizFlow scores the answers and saves them to Appwrite before calling this.
+  // QuizFlow scores the answers and saves them to Supabase before calling this.
   function handleQuizComplete(archetype, scores, savedProfile) {
     setQuizScores(scores)
     setQuizArchetype(archetype)
@@ -287,6 +309,18 @@ export default function App() {
       <div style={styles.loadingContainer}>
         <div style={styles.loadingText}>Loading...</div>
       </div>
+    )
+  }
+
+  if (recovering) {
+    return (
+      <SetNewPassword
+        onDone={() => {
+          setRecovering(false)
+          checkSession()
+          navigate('/')
+        }}
+      />
     )
   }
 

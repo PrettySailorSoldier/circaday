@@ -15,13 +15,49 @@ function upsertAnswer(list, payload) {
   return updated
 }
 
+const PROGRESS_KEY = 'circaday.quizProgress.v1'
+
+// Returns { index, answers } from an unfinished quiz, or null
+function readProgress() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null')
+    if (!p || !Array.isArray(p.answers)) return null
+    const ids = new Set(questions.map((q) => q.id))
+    const answers = p.answers.filter((a) => a && ids.has(a.questionId))
+    const index = Math.min(Math.max(0, Number(p.index) || 0), questions.length - 1)
+    return { index, answers }
+  } catch {
+    return null
+  }
+}
+
+function writeProgress(index, answers) {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ index, answers }))
+  } catch {
+    // ignore
+  }
+}
+
+function clearProgress() {
+  try {
+    localStorage.removeItem(PROGRESS_KEY)
+  } catch {
+    // ignore
+  }
+}
+
 export default function QuizFlow({ userId, onComplete }) {
-  const [currentIndex, setCurrentIndex] = useState(0)
-  const [answers, setAnswers] = useState([])
+  const [saved] = useState(readProgress)
+  const [currentIndex, setCurrentIndex] = useState(saved?.index ?? 0)
+  const [answers, setAnswers] = useState(saved?.answers ?? [])
   const [direction, setDirection] = useState(1) // 1 = forward, -1 = back
   const [pendingSelect, setPendingSelect] = useState(null) // for auto-advance delay
   const [finishing, setFinishing] = useState(false)
   const answersRef = useRef(answers)
+  useEffect(() => {
+    if (!finishing) writeProgress(currentIndex, answers)
+  }, [currentIndex, answers, finishing])
 
   const question = questions[currentIndex]
   const currentAnswer = answers.find((a) => a.questionId === question.id)
@@ -111,6 +147,7 @@ export default function QuizFlow({ userId, onComplete }) {
   async function finish() {
     if (finishing) return
     setFinishing(true)
+    clearProgress()
     const finalAnswers = answersRef.current
     const scores = scoreQuiz(finalAnswers)
     const archetype =
@@ -171,6 +208,10 @@ export default function QuizFlow({ userId, onComplete }) {
           />
         ))}
       </div>
+
+      {saved?.answers?.length > 0 && currentIndex === saved.index && (
+        <p style={{ ...styles.subtext, textAlign: 'center', margin: '12px 0 0 0' }}>Picking up where you left off.</p>
+      )}
 
       {/* Back button — always visible, inactive on the first question */}
       <div style={styles.topBar}>

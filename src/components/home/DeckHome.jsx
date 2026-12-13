@@ -3,8 +3,33 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ENERGY_LEVELS, TASK_KINDS, pickForEnergy } from '../../lib/todayTasks'
 import QuickAdd from './QuickAdd'
 
+const ENERGY_KEY = 'circaday.energyCheck.v1'
+const ENERGY_TTL_MS = 2 * 60 * 60 * 1000
+
+function readRecentEnergy() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ENERGY_KEY) || 'null')
+    return v && Date.now() - v.at < ENERGY_TTL_MS ? v.value : null
+  } catch {
+    return null
+  }
+}
+
+function saveEnergy(value) {
+  try {
+    localStorage.setItem(ENERGY_KEY, JSON.stringify({ value, at: Date.now() }))
+  } catch {
+    // ignore
+  }
+}
+
 export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'direct', startAid = 'if_then', goodEnoughPrompt = false }) {
-  const [energy, setEnergy] = useState(askEnergyFirst ? null : 2)
+  const [energy, setEnergy] = useState(() => (askEnergyFirst ? readRecentEnergy() : 2))
+
+  function pickEnergy(value) {
+    saveEnergy(value)
+    setEnergy(value)
+  }
   const [skipped, setSkipped] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [firstStep, setFirstStep] = useState('')
@@ -24,7 +49,7 @@ export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'dir
         <p style={styles.heading}>{inviting ? "No wrong answer — how's your energy right now?" : "How's your energy right now?"}</p>
         <div style={styles.energyCol}>
           {ENERGY_LEVELS.map((lvl) => (
-            <motion.button key={lvl.id} style={styles.energyBtn} whileTap={{ scale: 0.97 }} onClick={() => setEnergy(lvl.id)}>
+            <motion.button key={lvl.id} style={styles.energyBtn} whileTap={{ scale: 0.97 }} onClick={() => pickEnergy(lvl.id)}>
               {lvl.label}
             </motion.button>
           ))}
@@ -78,7 +103,7 @@ export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'dir
           <button
             key={lvl.id}
             style={{ ...styles.chip, ...(energy === lvl.id ? styles.chipOn : {}) }}
-            onClick={() => setEnergy(lvl.id)}
+            onClick={() => pickEnergy(lvl.id)}
           >
             {lvl.label}
           </button>
