@@ -11,7 +11,7 @@
   --border: rgba(255, 255, 255, 0.12);
   --text-primary: #f1f0fa;
   --text-secondary: #c2c0d8; /* raised from #b4b2cc: >=4.5:1 even on stacked glass over the brightest aurora */
-  --text-muted: #a09eb8; /* raised from #8c8aa6 for readability on lighter glass */
+  --text-muted: #b3b1cb; /* >=4.5:1 on single glass over the brightest aurora; dimmer than secondary */
   --accent: #9d8cf0;
   --accent-soft: rgba(157, 140, 240, 0.16);
 
@@ -129,8 +129,13 @@ select[style*="var(--bg-base)"] {
   box-shadow: var(--glass-highlight);
 }
 
-/* Pop out on hover / focus, recede on press */
-button[style*="var(--bg-elevated)"]:hover,
+/* Pop out on hover (mouse only, so it doesn't stick after a tap) / keyboard focus, recede on press */
+@media (hover: hover) and (pointer: fine) {
+  button[style*="var(--bg-elevated)"]:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+  }
+}
 button[style*="var(--bg-elevated)"]:focus-visible {
   transform: translateY(-2px);
   box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
