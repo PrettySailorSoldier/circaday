@@ -181,7 +181,7 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onP
       </div>
 
       {/* Retake */}
-      <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>
+      <button style={styles.retakeBtn} onClick={() => navigate('/quiz', { state: { retake: true } })}>
         {hasDimensions ? 'Retake Assessment' : 'Take the Full Assessment'}
       </button>
       <button

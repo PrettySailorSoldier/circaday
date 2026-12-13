@@ -162,6 +162,16 @@ export async function getProfile(userId: string) {
   return withId(data)
 }
 
+// Like getProfile, but tells "no profile yet" apart from "couldn't load"
+export async function fetchProfile(userId: string) {
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+  if (error) {
+    console.error('Error fetching profile:', error)
+    return { profile: null, error }
+  }
+  return { profile: withId(data), error: null }
+}
+
 export async function createProfile(userId: string, archetypeId: string, quizAnswers: any) {
   const answersStr = typeof quizAnswers === 'object' ? JSON.stringify(quizAnswers) : quizAnswers
   const { data, error } = await supabase
