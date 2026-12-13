@@ -29,7 +29,7 @@ function ScoreBar({ label, value, max = 10 }) {
   )
 }
 
-export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved }) {
+export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved, toolConfig }) {
   const navigate = useNavigate()
   // The archetype id carries the current chronotype (sleep calibration can update it).
   const chronoKey =
@@ -47,6 +47,18 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onP
       <div style={styles.header}>
         <p style={styles.tagline}>{archetype?.tagline}</p>
         <h1 style={styles.name}>{archetype?.name}</h1>
+      </div>
+
+      <div style={styles.card}>
+        <p style={styles.cardLabel}>What your plan is based on</p>
+        <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+          {toolConfig?.dataConfidence === 'data'
+            ? 'Mostly your logged sleep and Mirror sessions. What you actually do now outranks the quiz.'
+            : toolConfig?.dataConfidence === 'mixed'
+              ? 'Your quiz answers plus your sleep log. Logging Mirror sessions will sharpen your focus window.'
+              : 'Your quiz answers so far. Log sleep and Mirror sessions and the plan will adjust to what you actually do.'}
+          {' '}Animal names are nicknames for where you sit on a spectrum, not diagnoses.
+        </p>
       </div>
 
       {/* Chronotype badge */}

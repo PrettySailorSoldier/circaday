@@ -108,7 +108,7 @@ export default function HabitsTab() {
       {/* Header */}
       <div style={styles.header}>
         <h1 style={styles.title}>Rhythm Tracker</h1>
-        <p style={styles.subtitle}>No streaks. Just patterns.</p>
+        <p style={styles.subtitle}>No streaks. New habits usually take about two months to feel automatic, and the early days count most.</p>
       </div>
 
       {/* Habits list */}
@@ -131,7 +131,7 @@ export default function HabitsTab() {
                 <span style={styles.habitName}>{habit.name}</span>
               </div>
               <span style={styles.habitCount}>
-                {getLogCount(habit.id)} of 35 days
+                {getLogCount(habit.id)} of 35 days · day {Math.max(1, Math.floor((Date.now() - (new Date(habit.created_at).getTime() || Date.now())) / 86400000) + 1)} of building
               </span>
             </div>
 

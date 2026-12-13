@@ -3,10 +3,12 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { ENERGY_LEVELS, TASK_KINDS, pickForEnergy } from '../../lib/todayTasks'
 import QuickAdd from './QuickAdd'
 
-export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'direct' }) {
+export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'direct', startAid = 'if_then', goodEnoughPrompt = false }) {
   const [energy, setEnergy] = useState(askEnergyFirst ? null : 2)
   const [skipped, setSkipped] = useState([])
   const [activeId, setActiveId] = useState(null)
+  const [firstStep, setFirstStep] = useState('')
+  const [doneEnough, setDoneEnough] = useState('')
   const [showAdd, setShowAdd] = useState(false)
 
   const inviting = tone === 'invitational'
@@ -41,6 +43,22 @@ export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'dir
           <span style={styles.cardIcon}>{kind?.icon}</span>
           <span style={styles.activeTitle}>{active.title}</span>
         </div>
+        {startAid !== 'if_then' && (
+          <input
+            style={styles.promptInput}
+            placeholder="First tiny step… (e.g. open the file)"
+            value={firstStep}
+            onChange={(e) => setFirstStep(e.target.value)}
+          />
+        )}
+        {goodEnoughPrompt && (
+          <input
+            style={styles.promptInput}
+            placeholder="Done enough looks like…"
+            value={doneEnough}
+            onChange={(e) => setDoneEnough(e.target.value)}
+          />
+        )}
         <button style={styles.primaryBtn} onClick={() => { tasksApi.toggle(active.id); setActiveId(null) }}>
           Done ✓
         </button>
@@ -82,7 +100,7 @@ export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'dir
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
               style={styles.card}
-              onClick={() => setActiveId(t.id)}
+              onClick={() => { setFirstStep(''); setDoneEnough(''); setActiveId(t.id) }}
             >
               <span style={styles.cardIcon}>{kind?.icon}</span>
               <span style={styles.cardTitle}>{t.title}</span>
@@ -112,6 +130,15 @@ export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'dir
 }
 
 const styles = {
+  promptInput: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '14px',
+    padding: '10px 12px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-base)',
+    color: 'var(--text-primary)',
+  },
   wrap: { width: '100%', maxWidth: '380px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'stretch' },
   heading: { fontFamily: "'Fraunces', serif", fontSize: '20px', color: 'var(--text-primary)', margin: '4px 0', textAlign: 'center' },
   smallLabel: { fontFamily: "'Inter', sans-serif", fontSize: '10px', letterSpacing: '0.08em', color: 'var(--text-muted)' },

@@ -146,6 +146,10 @@ export default function ProfileReveal({ archetype, scores, onContinue }) {
           {archetype.description}
         </motion.p>
 
+        <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', maxWidth: '320px', margin: '8px auto 0', lineHeight: 1.5 }}>
+          This name is a nickname. Circaday plans from the scores behind it, and from what you log over time.
+        </p>
+
         <motion.div
           style={styles.decorLine}
           initial={{ scaleX: 0 }}

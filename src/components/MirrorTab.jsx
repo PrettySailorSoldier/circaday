@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createWorkSession, getWorkSessions, deleteWorkSession, getCurrentUser } from '../lib/db'
 import { resolveBreakMode, brakeThresholdMin, FIXED_WORK_MIN, FIXED_BREAK_MIN } from '../lib/focusModes'
+import ParkingLot from './ParkingLot'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -823,6 +824,25 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger, toolCo
               </p>
             )
           })()}
+
+          {toolConfig?.focusGuard && <ParkingLot />}
+
+          {toolConfig?.accountability === 'buddy' && (
+            <button
+              style={styles.checkInBtn}
+              onClick={async () => {
+                const text = "I'm starting a focus session now — check on me in an hour?"
+                try {
+                  if (navigator.share) await navigator.share({ text })
+                  else await navigator.clipboard.writeText(text)
+                } catch {
+                  // user cancelled share — nothing to do
+                }
+              }}
+            >
+              Tell someone you're starting
+            </button>
+          )}
 
           <motion.button
             style={styles.stopBtn}

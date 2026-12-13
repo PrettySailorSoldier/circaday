@@ -22,12 +22,14 @@ import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
 import NextCommitment from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
+import StartHelper from './components/home/StartHelper'
+import LightCue from './components/home/LightCue'
 import { useTodayTasks } from './hooks/useTodayTasks'
 import ZonesHome from './components/home/ZonesHome'
 import DeckHome from './components/home/DeckHome'
 import LayoutSwitcher, { readLayoutOverride, writeLayoutOverride } from './components/home/LayoutSwitcher'
 
-function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSession, onEndSession, onOpenMomentum }) {
+function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSession, onEndSession, onOpenMomentum, onOpenSystems }) {
   const now = new Date()
   const currentHour = now.getHours()
   const currentMinute = now.getMinutes()
@@ -63,12 +65,33 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
       <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
       <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
 
+      {toolConfig?.lightCues && (
+        <LightCue
+          wakeHour={toolConfig.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour}
+          tone={tone}
+        />
+      )}
+
+      <StartHelper
+        startAid={toolConfig?.startAid}
+        lowerAversion={toolConfig?.lowerAversion}
+        tone={tone}
+        onOpenMomentum={onOpenMomentum}
+        onOpenSystems={onOpenSystems}
+      />
+
       {surface === 'zones' && (
         <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />
       )}
 
       {(surface === 'deck' || surface === 'energy_deck') && (
-        <DeckHome tasksApi={tasksApi} askEnergyFirst={surface === 'energy_deck'} tone={tone} />
+        <DeckHome
+          tasksApi={tasksApi}
+          askEnergyFirst={surface === 'energy_deck'}
+          tone={tone}
+          startAid={toolConfig?.startAid}
+          goodEnoughPrompt={toolConfig?.goodEnoughPrompt}
+        />
       )}
 
       {surface === 'timeline' && (
@@ -191,6 +214,7 @@ function MainApp() {
               onStartSession={handleStartSession}
               onEndSession={handleEndSession}
               onOpenMomentum={() => setShowMomentum(true)}
+              onOpenSystems={() => setActiveTab('systems')}
             />
           )}
           {activeTab === 'mirror' && (
@@ -209,6 +233,7 @@ function MainApp() {
               profile={profile}
               onChronotypeUpdate={handleChronotypeUpdate}
               onProfileSaved={reload}
+              toolConfig={toolConfig}
             />
           )}
         </div>
