@@ -227,7 +227,7 @@ const styles = {
   },
   card: {
     backgroundColor: 'var(--bg-elevated)',
-    borderRadius: '16px',
+    borderRadius: '24px',
     padding: '16px',
   },
   cardLabel: {
@@ -298,7 +298,7 @@ const styles = {
   pill: {
     backgroundColor: 'rgba(99, 102, 241, 0.12)',
     color: 'var(--accent)',
-    borderRadius: '20px',
+    borderRadius: '999px',
     padding: '5px 14px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '12px',
@@ -331,7 +331,7 @@ const styles = {
     padding: '14px',
     backgroundColor: 'transparent',
     border: '1px solid var(--border)',
-    borderRadius: '12px',
+    borderRadius: '20px',
     color: 'var(--text-secondary)',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',

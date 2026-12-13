@@ -236,7 +236,7 @@ const styles = {
     backgroundColor: 'var(--accent)',
     color: 'white',
     border: 'none',
-    borderRadius: '16px',
+    borderRadius: '20px',
     fontSize: '18px',
     fontWeight: '600',
     cursor: 'pointer',

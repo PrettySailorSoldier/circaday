@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'Circaday',
         short_name: 'Circaday',
         description: 'Personalized productivity rhythm for neurodivergent minds',
-        theme_color: '#0d0d14',
-        background_color: '#0d0d14',
+        theme_color: '#dfe3f6',
+        background_color: '#dfe3f6',
         display: 'standalone',
         start_url: '/',
         icons: [

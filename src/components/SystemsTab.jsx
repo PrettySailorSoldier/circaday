@@ -327,7 +327,7 @@ const styles = {
   },
   filterPill: {
     padding: '8px 14px',
-    borderRadius: '20px',
+    borderRadius: '999px',
     border: '1px solid var(--border)',
     fontFamily: "'Inter', sans-serif",
     fontSize: '12px',
@@ -337,7 +337,7 @@ const styles = {
   dateTag: {
     padding: '6px 12px',
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '16px',
+    borderRadius: '999px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '11px',
     color: 'var(--text-muted)'
@@ -363,7 +363,7 @@ const styles = {
     justifyContent: 'space-between',
     padding: '14px 16px',
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '12px',
+    borderRadius: '24px',
     borderTop: '1px solid'
   },
   cardLeft: {
@@ -404,7 +404,7 @@ const styles = {
   },
   addForm: {
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '14px',
+    borderRadius: '24px',
     padding: '16px',
     marginBottom: '16px',
     overflow: 'hidden'
@@ -414,7 +414,7 @@ const styles = {
     padding: '12px 14px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-primary)',
@@ -430,7 +430,7 @@ const styles = {
   },
   categoryOption: {
     padding: '8px 14px',
-    borderRadius: '20px',
+    borderRadius: '999px',
     border: 'none',
     fontFamily: "'Inter', sans-serif",
     fontSize: '12px',
@@ -447,7 +447,7 @@ const styles = {
     padding: '12px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '999px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-secondary)',
@@ -458,7 +458,7 @@ const styles = {
     padding: '12px',
     backgroundColor: 'var(--accent)',
     border: 'none',
-    borderRadius: '10px',
+    borderRadius: '999px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     fontWeight: '500',

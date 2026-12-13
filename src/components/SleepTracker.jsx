@@ -86,7 +86,7 @@ function PillChoice({ options, value, onChange }) {
           style={{
             flex: 1,
             padding: '14px',
-            borderRadius: '14px',
+            borderRadius: '999px',
             border: value === opt.value ? '2px solid var(--accent)' : '2px solid var(--border)',
             backgroundColor: value === opt.value ? 'rgba(99,102,241,0.12)' : 'var(--bg-elevated)',
             color: value === opt.value ? 'var(--accent)' : 'var(--text-secondary)',
@@ -550,7 +550,7 @@ const styles = {
   },
   promptCard: {
     backgroundColor: 'var(--bg-elevated)',
-    borderRadius: '16px',
+    borderRadius: '24px',
     padding: '24px 20px',
     border: '1px solid var(--border)',
     textAlign: 'center',
@@ -604,7 +604,7 @@ const styles = {
   select: {
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '16px',
     padding: '10px 14px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '15px',
@@ -636,7 +636,7 @@ const styles = {
     width: '100%',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '12px',
+    borderRadius: '16px',
     padding: '12px 14px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
@@ -648,7 +648,7 @@ const styles = {
     backgroundColor: 'var(--accent)',
     color: 'white',
     border: 'none',
-    borderRadius: '14px',
+    borderRadius: '20px',
     padding: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '16px',
@@ -660,7 +660,7 @@ const styles = {
     backgroundColor: 'transparent',
     color: 'var(--text-secondary)',
     border: '1px solid var(--border)',
-    borderRadius: '14px',
+    borderRadius: '20px',
     padding: '14px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '15px',
@@ -669,7 +669,7 @@ const styles = {
   // Logged today card
   todayCard: {
     backgroundColor: 'var(--bg-elevated)',
-    borderRadius: '16px',
+    borderRadius: '24px',
     padding: '18px 20px',
     border: '1px solid var(--border)',
     position: 'relative',

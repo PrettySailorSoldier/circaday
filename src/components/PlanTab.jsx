@@ -242,7 +242,7 @@ const styles = {
   },
   card: {
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '16px',
+    borderRadius: '24px',
     padding: '24px 20px'
   },
   cardTitle: {
@@ -271,7 +271,7 @@ const styles = {
   },
   frameworkButton: {
     padding: '8px 16px',
-    borderRadius: '20px',
+    borderRadius: '999px',
     border: '1px solid var(--border)',
     fontFamily: "'Inter', sans-serif",
     fontSize: '11px',
@@ -301,7 +301,7 @@ const styles = {
     padding: '14px 16px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-primary)'
@@ -310,7 +310,7 @@ const styles = {
     padding: '14px 16px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-primary)',
@@ -325,7 +325,7 @@ const styles = {
   fieldChip: {
     width: '36px',
     height: '36px',
-    borderRadius: '8px',
+    borderRadius: '999px',
     backgroundColor: 'var(--accent-soft)',
     display: 'flex',
     alignItems: 'center',
@@ -343,7 +343,7 @@ const styles = {
     padding: '12px 14px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '8px',
+    borderRadius: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-primary)'
@@ -354,7 +354,7 @@ const styles = {
     gap: '10px',
     padding: '14px',
     backgroundColor: 'var(--bg-elevated)',
-    borderRadius: '10px',
+    borderRadius: '24px',
     marginBottom: '20px'
   },
   tipIcon: {
@@ -375,7 +375,7 @@ const styles = {
     padding: '16px',
     backgroundColor: 'var(--accent)',
     color: '#fff',
-    borderRadius: '12px',
+    borderRadius: '20px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '15px',
     fontWeight: '500',

@@ -33,7 +33,7 @@ const styles = {
     fontFamily: "'Inter', sans-serif",
     fontSize: '13px',
     padding: '9px 12px',
-    borderRadius: '10px',
+    borderRadius: '999px',
     border: '1px solid var(--border)',
     backgroundColor: 'var(--bg-elevated)',
     color: 'var(--text-primary)',
