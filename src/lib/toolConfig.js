@@ -75,6 +75,7 @@ export function deriveToolConfig(profile, sleepStats, mirrorStats) {
     accountability: p.accountability === 'external' || p.accountability === 'body_double' ? 'buddy' : 'private',
     novelty: p.system_pattern === 'novelty' ? 'rotate' : 'stable',
     sensory: num(p.sensory_sensitivity, 0) >= 7 ? 'low_stim' : 'standard',
+    environmentPref: p.environment_pref ?? null,
     medianFocusMin: mirror.medianFocusMin ?? null,
     fixedBlocks: parseFixedBlocks(p.fixed_blocks),
     dataConfidence: mirror.confident || sleep.confidence === 'high'

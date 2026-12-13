@@ -22,10 +22,10 @@ import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
 import { supabase, isRecoveryLink } from './lib/supabase'
 import SetNewPassword from './components/SetNewPassword'
-import NextCommitment from './components/home/NextCommitment'
+import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
 import StartHelper from './components/home/StartHelper'
-import LightCue from './components/home/LightCue'
+import LightCue, { getLightCueKind } from './components/home/LightCue'
 import { useTodayTasks } from './hooks/useTodayTasks'
 import ZonesHome from './components/home/ZonesHome'
 import DeckHome from './components/home/DeckHome'
@@ -44,6 +44,15 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
   const autoSurface = toolConfig?.novelty === 'rotate' ? rotatedSurface(baseSurface) : baseSurface
   const surface = layoutOverride ?? autoSurface
   const tone = toolConfig?.tone ?? 'direct'
+  const lowStim = toolConfig?.sensory === 'low_stim'
+  const [showLayoutPicker, setShowLayoutPicker] = useState(false)
+  const lightWakeHour = toolConfig?.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour
+  const commitmentVisible = hasVisibleCommitment(toolConfig?.fixedBlocks ?? [], toolConfig?.interruptionMode)
+  const lightVisible = !!toolConfig?.lightCues && !!getLightCueKind(lightWakeHour)
+  // Sensory-sensitive users get one helper card at a time
+  const showCommitment = commitmentVisible
+  const showLight = lightVisible && !(lowStim && showCommitment)
+  const showStartHelper = !(lowStim && (showCommitment || showLight))
 
   function handleLayoutChange(value) {
     setLayoutOverride(value)
@@ -64,23 +73,36 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
         )}
       </div>
 
-      <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
-      <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
+      {lowStim && !showLayoutPicker ? (
+        <button
+          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', marginBottom: '16px' }}
+          onClick={() => setShowLayoutPicker(true)}
+        >
+          Change layout
+        </button>
+      ) : (
+        <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      )}
+      {showCommitment && (
+        <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
+      )}
 
-      {toolConfig?.lightCues && (
+      {showLight && (
         <LightCue
-          wakeHour={toolConfig.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour}
+          wakeHour={lightWakeHour}
           tone={tone}
         />
       )}
 
-      <StartHelper
-        startAid={toolConfig?.startAid}
-        lowerAversion={toolConfig?.lowerAversion}
-        tone={tone}
-        onOpenMomentum={onOpenMomentum}
-        onOpenSystems={onOpenSystems}
-      />
+      {showStartHelper && (
+        <StartHelper
+          startAid={toolConfig?.startAid}
+          lowerAversion={toolConfig?.lowerAversion}
+          tone={tone}
+          onOpenMomentum={onOpenMomentum}
+          onOpenSystems={onOpenSystems}
+        />
+      )}
 
       {surface === 'zones' && (
         <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />

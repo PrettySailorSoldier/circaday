@@ -7,6 +7,14 @@ function fmtSpan(min) {
   return h ? `${h}h ${m}m` : `${m}m`
 }
 
+export function hasVisibleCommitment(fixedBlocks = [], mode = 'normal', date = new Date()) {
+  if (mode === 'normal' || !fixedBlocks.length) return false
+  const next = nextFixedBlock(fixedBlocks, date)
+  if (!next) return false
+  if (next.inside || mode === 'runway') return true
+  return next.minutesUntil <= 90
+}
+
 export default function NextCommitment({ fixedBlocks = [], mode = 'normal', tone = 'direct' }) {
   const [now, setNow] = useState(() => new Date())
 

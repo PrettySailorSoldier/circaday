@@ -709,6 +709,9 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger, toolCo
 
   function handleStart() {
     setActiveSession({ startTime: new Date() })
+    if (toolConfig?.environmentPref) {
+      setFormData((f) => ({ ...f, environment: f.environment || toolConfig.environmentPref }))
+    }
     setBrakeSnoozedUntil(0)
     setBreaksAcknowledged(0)
   }
