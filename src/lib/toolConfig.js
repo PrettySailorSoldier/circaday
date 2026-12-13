@@ -65,6 +65,8 @@ export function deriveToolConfig(profile, sleepStats, mirrorStats) {
     startAid,
     goodEnoughPrompt: p.perfectionism_worry === true,
     lowerAversion: num(p.dread_score, -1) >= 7 || p.interest_driven === true,
+    protectChecklist: num(p.tm_protect, 10) <= 4,
+    adaptHelp: num(p.tm_adapt, 10) <= 4,
     focusGuard: num(p.distractibility_score, -1) >= 7,
     hyperfocusBrakes: num(p.hyperfocus_tendency, 0) >= 7,
     interruptionMode,
@@ -73,6 +75,7 @@ export function deriveToolConfig(profile, sleepStats, mirrorStats) {
     accountability: p.accountability === 'external' || p.accountability === 'body_double' ? 'buddy' : 'private',
     novelty: p.system_pattern === 'novelty' ? 'rotate' : 'stable',
     sensory: num(p.sensory_sensitivity, 0) >= 7 ? 'low_stim' : 'standard',
+    environmentPref: p.environment_pref ?? null,
     medianFocusMin: mirror.medianFocusMin ?? null,
     fixedBlocks: parseFixedBlocks(p.fixed_blocks),
     dataConfidence: mirror.confident || sleep.confidence === 'high'

@@ -31,3 +31,8 @@ Thumbs.db
 # Antigravity prompt files (local working notes)
 antigravity prompt.yaml
 antigravity prompts.md
+
+# Local environment variables (keys live in Vercel, not in git)
+.env
+.env.*
+!.env.example

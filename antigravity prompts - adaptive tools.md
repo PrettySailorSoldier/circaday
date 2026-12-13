@@ -32,8 +32,9 @@ These prompts change the model from **profile → schedule** to **profile + logg
 | 8 | Research-based helpers | Start helper, light cues, parking lot, buddy share, honest habit timeline, "what your plan is based on" |
 | 9 | Second review | .env untracked, config refresh, quiz resume, password reset, energy memory, protect/adapt helpers, dead code |
 | 10 | Calmer dashboard + environment | One helper card at a time for sensory-sensitive users; quiz environment pre-fills Mirror |
+| 11 | Ethereal iridescent glass UI | Aurora backdrop, glass panels, iridescent primary buttons, compartment corners, floating nav |
 
-**For the Claude Code loop:** run P0 through 10 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
+**For the Claude Code loop:** run P0 through 11 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
 
 **Note:** this starts Supabase fresh. Test accounts and data in Appwrite are not copied over, so you'll sign up again.
 
@@ -4815,6 +4816,266 @@ VERIFICATION CHECKLIST:
 EDGE CASES:
 - `getLightCueKind` with a null wake hour returns null, so nothing shows and nothing crashes.
 - The Momentum button always shows. It is the main action, not a helper card.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 11 — Ethereal iridescent glass UI
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. All features are built. This task restyles the whole app into an **ethereal, iridescent glassmorphism** look. It must not change any behaviour.
+
+DESIGN DIRECTION (from the owner's stated taste):
+- **Iridescent glass, not Apple's frosted grey.** Glass panels tinted by a soft, slowly shifting aurora of violet, teal, rose and a little gold behind them, with a faint rainbow sheen on the edges.
+- **Compartments, not rectangle-on-rectangle.** Rounded pieces with slightly unusual corner shapes that look like they fit together, each doing one job.
+- **Elements that pop out and recede.** Interactive glass lifts a little (brighter edge, deeper shadow) on hover and press, and settles back.
+- **Calm by default.** Ambient motion is slow (40–60 s loops). It stops completely with `prefers-reduced-motion`, and for sensory-sensitive users (`toolConfig.sensory === 'low_stim'`), who also get less blur and lower saturation.
+- **Readable.** Body text must keep at least 4.5:1 contrast against the glass. Muted text gets lighter because glass is lighter than the old flat background.
+
+HOW IT WORKS:
+Almost every component already styles itself through CSS variables (`--bg-elevated` 47×, `--bg-surface` 10×, `--bg-base` 12×, `--border` 85×, `--accent` 94×). So most of the restyle is:
+1. new token values in `global.css`
+2. global CSS rules that give any element whose inline style uses `var(--bg-elevated)` / `var(--bg-surface)` the glass treatment (an attribute selector on the inline `style`)
+3. a fixed aurora backdrop component
+4. a few targeted per-component shape and layout tweaks
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Components keep inline JS style objects. Global rules go in `src/styles/global.css`, which is already imported in `main.jsx`. No Tailwind, no new npm packages.
+- Do not change any component's logic, props, state or copy.
+
+FILE SCOPE:
+- MODIFY: `src/styles/global.css` (tokens + global glass rules, full replacement of the `:root` block plus the additions below)
+- NEW: `src/components/AuroraBackdrop.jsx`
+- MODIFY: `src/App.jsx` (render the backdrop; set the sensory data attribute)
+- MODIFY (style objects only): `src/components/BottomNav.jsx`, `src/components/home/DeckHome.jsx`, `src/components/home/ZonesHome.jsx`, `src/components/home/StartHelper.jsx`, `src/components/PhaseCard.jsx`
+- DO NOT CHANGE: anything else.
+
+### 1. `src/styles/global.css`
+
+Replace the `:root { … }` block with:
+
+```css
+:root {
+  /* canvas behind everything (the aurora sits on top of this) */
+  --bg-canvas: #06060c;
+  /* full-screen panels: lightly tinted so the aurora shows through */
+  --bg-base: rgba(10, 10, 20, 0.35);
+  /* glass layers */
+  --bg-surface: rgba(255, 255, 255, 0.045);
+  --bg-elevated: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.12);
+  --text-primary: #f1f0fa;
+  --text-secondary: #b4b2cc;
+  --text-muted: #8c8aa6;
+  --accent: #9d8cf0;
+  --accent-soft: rgba(157, 140, 240, 0.16);
+
+  --glass-blur: 18px;
+  --glass-saturate: 160%;
+  --glass-shadow: 0 10px 32px -12px rgba(0, 0, 0, 0.55);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --glass-sheen: inset 0 0 0 1px rgba(190, 170, 255, 0.05), 0 0 28px -14px rgba(120, 210, 255, 0.45);
+  --iridescent: linear-gradient(120deg, #a78bfa 0%, #7dd3fc 35%, #f9a8d4 65%, #fcd34d 100%);
+}
+
+:root[data-stim="low"] {
+  --glass-blur: 10px;
+  --glass-saturate: 115%;
+  --glass-sheen: inset 0 0 0 1px rgba(190, 170, 255, 0.04);
+}
+```
+
+Change the `html, body` rule's `background-color: var(--bg-base);` to `background-color: var(--bg-canvas);`.
+
+Append these rules at the end of the file:
+
+```css
+/* ── Glass treatment for every panel that uses the glass tokens ───────── */
+[style*="var(--bg-elevated)"],
+[style*="var(--bg-surface)"] {
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  box-shadow: var(--glass-highlight), var(--glass-sheen), var(--glass-shadow);
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+}
+
+/* Inputs stay glass but flat (no drop shadow) */
+input[style*="var(--bg-elevated)"],
+textarea[style*="var(--bg-elevated)"],
+select[style*="var(--bg-elevated)"],
+input[style*="var(--bg-base)"],
+textarea[style*="var(--bg-base)"],
+select[style*="var(--bg-base)"] {
+  box-shadow: var(--glass-highlight);
+}
+
+/* Pop out on hover / focus, recede on press */
+button[style*="var(--bg-elevated)"]:hover,
+button[style*="var(--bg-elevated)"]:focus-visible {
+  transform: translateY(-2px);
+  box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+}
+button[style*="var(--bg-elevated)"]:active {
+  transform: translateY(0) scale(0.985);
+}
+
+/* Primary buttons get the iridescent fill */
+button[style*="background-color: var(--accent)"] {
+  background-image: var(--iridescent);
+  background-size: 200% 200%;
+  color: #120f24 !important;
+  box-shadow: 0 8px 28px -10px rgba(167, 139, 250, 0.65);
+  animation: iri-shift 14s ease-in-out infinite;
+}
+
+@keyframes iri-shift {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+/* Inputs: soft glowing focus */
+input:focus, textarea:focus, select:focus {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--glass-highlight);
+}
+
+/* Calm modes: no ambient motion */
+:root[data-stim="low"] button[style*="background-color: var(--accent)"] { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+```
+
+(The existing `input:focus, textarea:focus` rule near the top can be deleted, since the new one replaces it.)
+
+### 2. NEW `src/components/AuroraBackdrop.jsx`
+
+```jsx
+// Fixed, non-interactive aurora behind the whole app. Pure CSS animation; paused for reduced motion / low-stim.
+const BLOBS = [
+  { color: 'rgba(167, 139, 250, 0.40)', size: 520, top: '-12%', left: '-18%', dur: 52 },
+  { color: 'rgba(125, 211, 252, 0.28)', size: 460, top: '28%', left: '55%', dur: 61 },
+  { color: 'rgba(249, 168, 212, 0.26)', size: 420, top: '68%', left: '-10%', dur: 47 },
+  { color: 'rgba(252, 211, 77, 0.14)', size: 360, top: '82%', left: '62%', dur: 58 },
+]
+
+export default function AuroraBackdrop() {
+  return (
+    <div aria-hidden="true" style={styles.wrap}>
+      <style>{`
+        @keyframes aurora-drift {
+          0%   { transform: translate3d(0, 0, 0) scale(1); }
+          33%  { transform: translate3d(6vw, -4vh, 0) scale(1.08); }
+          66%  { transform: translate3d(-5vw, 5vh, 0) scale(0.95); }
+          100% { transform: translate3d(0, 0, 0) scale(1); }
+        }
+        :root[data-stim="low"] .aurora-blob { animation: none !important; opacity: 0.6; }
+      `}</style>
+      {BLOBS.map((b, i) => (
+        <div
+          key={i}
+          className="aurora-blob"
+          style={{
+            position: 'absolute',
+            top: b.top,
+            left: b.left,
+            width: `${b.size}px`,
+            height: `${b.size}px`,
+            borderRadius: '50%',
+            background: `radial-gradient(circle at 50% 50%, ${b.color} 0%, transparent 68%)`,
+            filter: 'blur(40px)',
+            animation: `aurora-drift ${b.dur}s ease-in-out ${i * -9}s infinite`,
+          }}
+        />
+      ))}
+      <div style={styles.grain} />
+    </div>
+  )
+}
+
+const styles = {
+  wrap: {
+    position: 'fixed',
+    inset: 0,
+    zIndex: -1,
+    overflow: 'hidden',
+    pointerEvents: 'none',
+    backgroundColor: 'var(--bg-canvas)',
+  },
+  // very faint vignette so the edges stay dark and text stays readable
+  grain: {
+    position: 'absolute',
+    inset: 0,
+    background: 'radial-gradient(ellipse at 50% 40%, transparent 0%, rgba(6, 6, 12, 0.55) 80%)',
+  },
+}
+```
+
+### 3. MODIFY `src/App.jsx`
+
+- Add `import AuroraBackdrop from './components/AuroraBackdrop'`.
+- In the default `App` component, render `<AuroraBackdrop />` once so it shows on EVERY screen (auth, quiz, reveal, main app, password reset). Wrap the existing returns in a fragment, e.g. `return (<><AuroraBackdrop /><Routes>…</Routes></>)`. Do the same for the loading return and the `recovering` return.
+- In `MainApp`, add:
+
+```javascript
+  // Sensory-sensitive users: calmer glass + no ambient motion (read by global.css)
+  useEffect(() => {
+    const low = toolConfig?.sensory === 'low_stim'
+    if (low) document.documentElement.dataset.stim = 'low'
+    else delete document.documentElement.dataset.stim
+  }, [toolConfig?.sensory])
+```
+
+### 4. Per-component shape tweaks (style objects only)
+
+**`BottomNav.jsx`**: make it a floating glass pill. Replace `styles.nav` with:
+
+```javascript
+  nav: {
+    position: 'fixed',
+    bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: 'calc(100% - 24px)',
+    maxWidth: '460px',
+    display: 'flex',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+    height: '64px',
+    backgroundColor: 'var(--bg-surface)',
+    border: '1px solid var(--border)',
+    borderRadius: '24px',
+    zIndex: 50,
+  },
+```
+
+Also change `styles.activeIndicator` to `top: '4px'`, `width: '18px'`, `height: '3px'`, `borderRadius: '2px'`, and `background: 'var(--iridescent)'` instead of `backgroundColor`.
+
+**Compartment corners.** Each piece gets its own corner signature, so the pieces read as fitted compartments rather than identical boxes:
+- `home/DeckHome.jsx` → `styles.card.borderRadius = '22px 22px 22px 8px'`; `styles.activeCard.borderRadius = '26px 26px 10px 26px'`; `styles.energyBtn.borderRadius = '20px 20px 20px 6px'`.
+- `home/ZonesHome.jsx` → `styles.zone.borderRadius = '22px 8px 22px 8px'`; `styles.nowCard.borderRadius = '8px 22px 22px 8px'`.
+- `home/StartHelper.jsx` → `styles.card.borderRadius = '22px 22px 6px 22px'`.
+- `PhaseCard.jsx` → change its card's border radius to `'24px 24px 24px 8px'`. If the card uses a solid background color, switch it to `'var(--bg-elevated)'` so it becomes glass.
+
+The bottom page padding in App (`mainContent.paddingBottom: '80px'`) should become `'100px'` so content clears the floating nav.
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. Every screen (sign in, quiz, reveal, dashboard in all 4 layouts, Mirror, Plan, Habits, Systems, Profile, password reset) shows the soft moving aurora behind frosted, slightly iridescent glass panels.
+3. **Fixed-position check:** an element with `backdrop-filter` breaks `position: fixed` children inside it. Open Mirror's log sheet, Momentum, the Systems add button and the bottom nav. Each must still be pinned to the screen, not scrolling with content. If one isn't, find its ancestor that matches the glass selector and give that ancestor `backgroundColor: 'transparent'` (or move the fixed element outside it). Report what you changed.
+4. Primary buttons (Add, Done, Start, etc.) show the iridescent gradient with dark readable text.
+5. Hovering any glass button lifts it slightly with a brighter edge, and pressing settles it back.
+6. **Contrast:** using browser DevTools' contrast checker, body text (`--text-secondary` on glass over the brightest aurora area) is at least 4.5:1. If not, raise `--text-secondary` / `--text-muted` lightness until it passes, and note the values.
+7. OS "reduce motion" on: the aurora and gradients are still. A profile with `sensory_sensitivity` 8: the aurora is still and dimmer, with less blur.
+8. The page still scrolls smoothly on a phone (no jank). If the blur is heavy on older phones, lower `--glass-blur` to 14px.
+
+EDGE CASES:
+- Safari needs the `-webkit-backdrop-filter` prefix (included).
+- If a component sets its own inline `boxShadow`, it keeps it (inline wins). That's fine.
+- No behaviour changes: if something looks like it needs a logic change to fit the design, leave it and report it instead.
 
 ===== COPY TO HERE =====
 

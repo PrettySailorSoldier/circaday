@@ -95,6 +95,19 @@ export default function Auth({ onLogin }) {
     }
   }
 
+  async function handleForgotPassword() {
+    if (!email || !isValidEmail(email)) {
+      setValidationErrors({ email: 'Enter your email first', password: '' })
+      return
+    }
+    setError('')
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/`,
+    })
+    if (resetError) setError(resetError.message || "Couldn't send the reset email")
+    else setNotice('Check your email for a link to reset your password.')
+  }
+
   const toggleAuthMode = () => {
     setIsSignUp(!isSignUp)
     setError('')
@@ -215,6 +228,15 @@ export default function Auth({ onLogin }) {
 
               {error && <p style={styles.error}>{error}</p>}
               {notice && <p style={{ ...styles.error, color: 'var(--text-secondary)' }}>{notice}</p>}
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+                >
+                  Forgot password?
+                </button>
+              )}
 
               <motion.button
                 type="submit"

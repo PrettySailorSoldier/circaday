@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { createWorkSession, getWorkSessions, deleteWorkSession, getCurrentUser } from '../lib/db'
 import { resolveBreakMode, brakeThresholdMin, FIXED_WORK_MIN, FIXED_BREAK_MIN } from '../lib/focusModes'
 import ParkingLot from './ParkingLot'
+import ProtectChecklist from './ProtectChecklist'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -708,6 +709,9 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger, toolCo
 
   function handleStart() {
     setActiveSession({ startTime: new Date() })
+    if (toolConfig?.environmentPref) {
+      setFormData((f) => ({ ...f, environment: f.environment || toolConfig.environmentPref }))
+    }
     setBrakeSnoozedUntil(0)
     setBreaksAcknowledged(0)
   }
@@ -881,6 +885,8 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger, toolCo
             transition={{ duration: 0.18 }}
             style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}
           >
+            {toolConfig?.protectChecklist && <ProtectChecklist />}
+
             {/* Start button */}
             <motion.button
               style={styles.startBtn}

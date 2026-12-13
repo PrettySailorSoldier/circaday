@@ -20,10 +20,12 @@ import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
-import NextCommitment from './components/home/NextCommitment'
+import { supabase, isRecoveryLink } from './lib/supabase'
+import SetNewPassword from './components/SetNewPassword'
+import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
 import StartHelper from './components/home/StartHelper'
-import LightCue from './components/home/LightCue'
+import LightCue, { getLightCueKind } from './components/home/LightCue'
 import { useTodayTasks } from './hooks/useTodayTasks'
 import ZonesHome from './components/home/ZonesHome'
 import DeckHome from './components/home/DeckHome'
@@ -42,6 +44,15 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
   const autoSurface = toolConfig?.novelty === 'rotate' ? rotatedSurface(baseSurface) : baseSurface
   const surface = layoutOverride ?? autoSurface
   const tone = toolConfig?.tone ?? 'direct'
+  const lowStim = toolConfig?.sensory === 'low_stim'
+  const [showLayoutPicker, setShowLayoutPicker] = useState(false)
+  const lightWakeHour = toolConfig?.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour
+  const commitmentVisible = hasVisibleCommitment(toolConfig?.fixedBlocks ?? [], toolConfig?.interruptionMode)
+  const lightVisible = !!toolConfig?.lightCues && !!getLightCueKind(lightWakeHour)
+  // Sensory-sensitive users get one helper card at a time
+  const showCommitment = commitmentVisible
+  const showLight = lightVisible && !(lowStim && showCommitment)
+  const showStartHelper = !(lowStim && (showCommitment || showLight))
 
   function handleLayoutChange(value) {
     setLayoutOverride(value)
@@ -62,23 +73,36 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
         )}
       </div>
 
-      <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
-      <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
+      {lowStim && !showLayoutPicker ? (
+        <button
+          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', marginBottom: '16px' }}
+          onClick={() => setShowLayoutPicker(true)}
+        >
+          Change layout
+        </button>
+      ) : (
+        <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      )}
+      {showCommitment && (
+        <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
+      )}
 
-      {toolConfig?.lightCues && (
+      {showLight && (
         <LightCue
-          wakeHour={toolConfig.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour}
+          wakeHour={lightWakeHour}
           tone={tone}
         />
       )}
 
-      <StartHelper
-        startAid={toolConfig?.startAid}
-        lowerAversion={toolConfig?.lowerAversion}
-        tone={tone}
-        onOpenMomentum={onOpenMomentum}
-        onOpenSystems={onOpenSystems}
-      />
+      {showStartHelper && (
+        <StartHelper
+          startAid={toolConfig?.startAid}
+          lowerAversion={toolConfig?.lowerAversion}
+          tone={tone}
+          onOpenMomentum={onOpenMomentum}
+          onOpenSystems={onOpenSystems}
+        />
+      )}
 
       {surface === 'zones' && (
         <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />
@@ -113,6 +137,14 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
               >
                 {tone === 'invitational' ? 'Start a session?' : 'Start Guided Session'}
               </button>
+              {toolConfig?.adaptHelp && (
+                <button
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}
+                  onClick={() => handleLayoutChange('deck')}
+                >
+                  {tone === 'invitational' ? 'Plan stopped fitting? You could switch to pick-one mode.' : 'Plan fell apart? Switch to pick-one mode.'}
+                </button>
+              )}
             </div>
           )}
         </>
@@ -135,7 +167,11 @@ function getTimeOfDay() {
 function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const { archetype, profile, loading, reload } = useArchetype()
-  const { config: toolConfig } = useToolConfig(profile)
+  const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)
+  // Pick up new sleep logs / Mirror sessions whenever the dashboard is opened
+  useEffect(() => {
+    if (activeTab === 'dashboard') refreshToolConfig()
+  }, [activeTab, refreshToolConfig])
   
   // Session State Lifted
   const [isSessionActive, setIsSessionActive] = useState(false)
@@ -251,9 +287,17 @@ export default function App() {
   const [quizScores, setQuizScores] = useState(null)
   const [savedProfile, setSavedProfile] = useState(null)
   const navigate = useNavigate()
+  const [recovering, setRecovering] = useState(isRecoveryLink)
 
   useEffect(() => {
     checkSession()
+  }, [])
+
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+    })
+    return () => subscription.unsubscribe()
   }, [])
 
   async function checkSession() {
@@ -274,7 +318,7 @@ export default function App() {
     setLoading(false)
   }
 
-  // QuizFlow scores the answers and saves them to Appwrite before calling this.
+  // QuizFlow scores the answers and saves them to Supabase before calling this.
   function handleQuizComplete(archetype, scores, savedProfile) {
     setQuizScores(scores)
     setQuizArchetype(archetype)
@@ -287,6 +331,18 @@ export default function App() {
       <div style={styles.loadingContainer}>
         <div style={styles.loadingText}>Loading...</div>
       </div>
+    )
+  }
+
+  if (recovering) {
+    return (
+      <SetNewPassword
+        onDone={() => {
+          setRecovering(false)
+          checkSession()
+          navigate('/')
+        }}
+      />
     )
   }
 

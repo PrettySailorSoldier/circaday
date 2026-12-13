@@ -1,7 +1,15 @@
 import { useState, useEffect } from 'react'
 
-// Shown only when toolConfig.lightCues is true (high social jetlag).
-// Morning: first 2 hours after waking. Evening: the 2 hours before the wind-down ends (14–16 h after waking).
+// 'morning' in the first 2 hours after waking, 'evening' 14–16 h after waking, otherwise null
+export function getLightCueKind(wakeHour, hour = new Date().getHours()) {
+  if (!Number.isInteger(wakeHour)) return null
+  const sinceWake = (hour - wakeHour + 24) % 24
+  if (sinceWake < 2) return 'morning'
+  if (sinceWake >= 14 && sinceWake < 16) return 'evening'
+  return null
+}
+
+// Shown only when toolConfig.lightCues is true (high social jetlag)
 export default function LightCue({ wakeHour, tone = 'direct' }) {
   const [hour, setHour] = useState(() => new Date().getHours())
 
@@ -10,25 +18,21 @@ export default function LightCue({ wakeHour, tone = 'direct' }) {
     return () => clearInterval(id)
   }, [])
 
-  if (!Number.isInteger(wakeHour)) return null
-  const sinceWake = (hour - wakeHour + 24) % 24
+  const kind = getLightCueKind(wakeHour, hour)
+  if (!kind) return null
   const inviting = tone === 'invitational'
 
-  let text = null
-  if (sinceWake < 2) {
-    text = inviting
+  const text = kind === 'morning'
+    ? (inviting
       ? 'Morning light could help: time outside or by a bright window soon after waking nudges a late body clock earlier.'
-      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.'
-  } else if (sinceWake >= 14 && sinceWake < 16) {
-    text = inviting
+      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.')
+    : (inviting
       ? 'Evening: dimmer lights and screens could make tomorrow morning easier.'
-      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.'
-  }
-  if (!text) return null
+      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.')
 
   return (
     <div style={styles.card}>
-      <span style={styles.icon}>{sinceWake < 2 ? '☀️' : '🌙'}</span>
+      <span style={styles.icon}>{kind === 'morning' ? '☀️' : '🌙'}</span>
       <span style={styles.text}>{text}</span>
     </div>
   )
