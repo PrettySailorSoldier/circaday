@@ -51,16 +51,19 @@ export default function BottomNav({ activeTab, onTabChange }) {
 const styles = {
   nav: {
     position: 'fixed',
-    bottom: 0,
-    left: 0,
-    right: 0,
+    bottom: 'calc(12px + env(safe-area-inset-bottom, 0px))',
+    left: '50%',
+    transform: 'translateX(-50%)',
+    width: 'calc(100% - 24px)',
+    maxWidth: '460px',
     display: 'flex',
     justifyContent: 'space-around',
     alignItems: 'center',
-    height: '72px',
+    height: '64px',
     backgroundColor: 'var(--bg-surface)',
-    borderTop: '1px solid var(--border)',
-    paddingBottom: 'env(safe-area-inset-bottom, 0px)'
+    border: '1px solid var(--border)',
+    borderRadius: '24px',
+    zIndex: 30, // above page content, below Mirror's log sheet (40/50)
   },
   tab: {
     display: 'flex',
@@ -86,12 +89,12 @@ const styles = {
   },
   activeIndicator: {
     position: 'absolute',
-    top: '-1px',
+    top: '4px',
     left: '50%',
     transform: 'translateX(-50%)',
-    width: '24px',
-    height: '2px',
-    backgroundColor: 'var(--accent)',
-    borderRadius: '1px'
+    width: '18px',
+    height: '3px',
+    background: 'var(--iridescent)',
+    borderRadius: '2px'
   }
 }

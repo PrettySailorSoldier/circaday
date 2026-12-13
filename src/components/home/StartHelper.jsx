@@ -63,7 +63,7 @@ const styles = {
     boxSizing: 'border-box',
     padding: '12px 14px',
     marginBottom: '16px',
-    borderRadius: '14px',
+    borderRadius: '22px 22px 6px 22px',
     border: '1px solid var(--border)',
     backgroundColor: 'var(--bg-elevated)',
   },
