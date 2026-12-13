@@ -3,6 +3,7 @@
 // Rows get a `$id` alias (= id) so components written for Appwrite keep working.
 
 import { supabase } from './supabase'
+import { localDateStr, localDaysAgo } from './dates'
 import { sleepWindow, sleepCorrectedMSF, chronotypeFromMSF, toClockHours, toDecimalHour, mean, stdDev } from './chronotype'
 
 // ============ HELPERS ============
@@ -39,9 +40,7 @@ const withId = (row: any) => (row ? { ...row, $id: row.id } : row)
 const withIds = (rows: any[] | null) => (rows || []).map(withId)
 
 function daysAgoDate(days: number): string {
-  const d = new Date()
-  d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10) // YYYY-MM-DD
+  return localDaysAgo(days)
 }
 
 // ============ AUTH HELPERS ============
@@ -243,7 +242,7 @@ export async function updateProfileDimensions(userId: string, scores: Record<str
 // ============ DAILY INTENTIONS ============
 
 export async function getTodayIntention(userId: string) {
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDateStr()
   const { data, error } = await supabase
     .from('intentions')
     .select('*')
@@ -258,7 +257,7 @@ export async function getTodayIntention(userId: string) {
 }
 
 export async function saveIntention(userId: string, framework: string, content: any) {
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDateStr()
   const contentStr = typeof content === 'object' ? JSON.stringify(content) : content
   const { data, error } = await supabase
     .from('intentions')

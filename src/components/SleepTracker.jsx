@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createSleepLog, getSleepLogs, updateSleepLog, calculateChronotype, formatDuration, getCurrentUser } from '../lib/db'
+import { localDateStr } from '../lib/dates'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -30,7 +31,7 @@ const EMPTY_FORM = {
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
 function todayStr() {
-  return new Date().toISOString().slice(0, 10) // YYYY-MM-DD
+  return localDateStr() // YYYY-MM-DD, local day
 }
 
 function pad2(n) {
@@ -144,7 +145,7 @@ function WeekDots({ logs }) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date()
     d.setDate(d.getDate() - (6 - i))
-    const dateStr = d.toISOString().slice(0, 10)
+    const dateStr = localDateStr(d)
     const log = logs.find(l => l.log_date === dateStr)
     return { dateStr, log, dayLabel: d.toLocaleDateString('en', { weekday: 'short' }) }
   })

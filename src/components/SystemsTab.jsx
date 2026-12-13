@@ -30,7 +30,7 @@ export default function SystemsTab() {
 
   async function loadSystems() {
     const { data: { user } } = await getCurrentUser()
-    if (!user) return
+    if (!user) { setLoading(false); return }
 
     const systemsData = await getSystems(user.id)
     setSystems(systemsData)
@@ -99,9 +99,11 @@ export default function SystemsTab() {
             }}
             onClick={() => setActiveFilter('all')}
           >
-            Focus Mode
+            All
           </button>
-          <span style={styles.dateTag}>Oct 24</span>
+          <span style={styles.dateTag}>
+            {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+          </span>
         </div>
       </div>
 

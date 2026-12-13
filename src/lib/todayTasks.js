@@ -2,6 +2,8 @@
 // Lightweight "today" task list for the home layouts.
 // Stored per browser in localStorage. Storage can be unavailable, so every access is wrapped.
 
+import { localDateStr } from './dates'
+
 const KEY = 'circaday.todayTasks.v1'
 
 export const TASK_KINDS = [
@@ -17,11 +19,14 @@ export const ENERGY_LEVELS = [
   { id: 3, label: 'High' },
 ]
 
+// Done tasks from earlier days are dropped on load; open tasks carry over
 export function loadTasks() {
   try {
     const raw = localStorage.getItem(KEY)
     const arr = raw ? JSON.parse(raw) : []
-    return Array.isArray(arr) ? arr : []
+    if (!Array.isArray(arr)) return []
+    const today = localDateStr()
+    return arr.filter((t) => !t.done || t.doneOn === today)
   } catch {
     return []
   }

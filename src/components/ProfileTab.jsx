@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import SleepTracker from './SleepTracker'
 import FixedBlocksEditor from './FixedBlocksEditor'
+import { signOut } from '../lib/db'
 import { chronotypeKeyFromArchetypeId, chronotypeKeyFromScore } from '../lib/scoring'
 
 const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
@@ -138,6 +139,15 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onP
       {/* Retake */}
       <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>
         {hasDimensions ? 'Retake Assessment' : 'Take the Full Assessment'}
+      </button>
+      <button
+        style={{ ...styles.retakeBtn, marginTop: '8px', opacity: 0.7 }}
+        onClick={async () => {
+          await signOut()
+          window.location.href = '/auth'
+        }}
+      >
+        Sign out
       </button>
     </div>
   )
