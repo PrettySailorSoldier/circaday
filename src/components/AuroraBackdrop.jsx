@@ -1,9 +1,10 @@
-// Fixed, non-interactive aurora behind the whole app. Pure CSS animation; paused for reduced motion / low-stim.
+// Fixed pastel mist behind the whole app: glowing orbs + faint halftone dots.
+// Dusk swaps to deep indigo glows. Still for reduced motion / low-stim.
 const BLOBS = [
-  { color: 'rgba(167, 139, 250, 0.40)', size: 520, top: '-12%', left: '-18%', dur: 52 },
-  { color: 'rgba(125, 211, 252, 0.28)', size: 460, top: '28%', left: '55%', dur: 61 },
-  { color: 'rgba(249, 168, 212, 0.26)', size: 420, top: '68%', left: '-10%', dur: 47 },
-  { color: 'rgba(252, 211, 77, 0.14)', size: 360, top: '82%', left: '62%', dur: 58 },
+  { dawn: 'rgba(201, 210, 246, 0.95)', dusk: 'rgba(109, 92, 255, 0.40)', size: 620, top: '-14%', left: '-20%', dur: 56 },
+  { dawn: 'rgba(247, 205, 230, 0.85)', dusk: 'rgba(247, 168, 224, 0.22)', size: 520, top: '30%', left: '52%', dur: 64 },
+  { dawn: 'rgba(207, 233, 251, 0.95)', dusk: 'rgba(62, 197, 255, 0.22)', size: 560, top: '66%', left: '-14%', dur: 49 },
+  { dawn: 'rgba(217, 205, 248, 0.90)', dusk: 'rgba(122, 245, 196, 0.12)', size: 440, top: '84%', left: '58%', dur: 60 },
 ]
 
 export default function AuroraBackdrop() {
@@ -12,16 +13,28 @@ export default function AuroraBackdrop() {
       <style>{`
         @keyframes aurora-drift {
           0%   { transform: translate3d(0, 0, 0) scale(1); }
-          33%  { transform: translate3d(6vw, -4vh, 0) scale(1.08); }
-          66%  { transform: translate3d(-5vw, 5vh, 0) scale(0.95); }
+          33%  { transform: translate3d(5vw, -4vh, 0) scale(1.06); }
+          66%  { transform: translate3d(-4vw, 5vh, 0) scale(0.96); }
           100% { transform: translate3d(0, 0, 0) scale(1); }
         }
-        :root[data-stim="low"] .aurora-blob { animation: none !important; opacity: 0.6; }
+        .aurora-blob { transition: background 800ms ease; }
+        ${BLOBS.map((b, i) => `
+          .aurora-blob-${i} { background: radial-gradient(circle, ${b.dawn} 0%, transparent 66%); }
+          :root[data-theme="dusk"] .aurora-blob-${i} { background: radial-gradient(circle, ${b.dusk} 0%, transparent 66%); }
+        `).join('')}
+        .aurora-dots {
+          background-image: radial-gradient(rgba(90, 100, 170, 0.10) 1px, transparent 1.2px);
+          background-size: 5px 5px;
+          mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 70%);
+          -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, transparent 70%);
+        }
+        :root[data-theme="dusk"] .aurora-dots { opacity: 0.35; }
+        :root[data-stim="low"] .aurora-blob { animation: none !important; }
       `}</style>
       {BLOBS.map((b, i) => (
         <div
           key={i}
-          className="aurora-blob"
+          className={`aurora-blob aurora-blob-${i}`}
           style={{
             position: 'absolute',
             top: b.top,
@@ -29,13 +42,12 @@ export default function AuroraBackdrop() {
             width: `${b.size}px`,
             height: `${b.size}px`,
             borderRadius: '50%',
-            background: `radial-gradient(circle at 50% 50%, ${b.color} 0%, transparent 68%)`,
-            filter: 'blur(40px)',
-            animation: `aurora-drift ${b.dur}s ease-in-out ${i * -9}s infinite`,
+            filter: 'blur(48px)',
+            animation: `aurora-drift ${b.dur}s ease-in-out ${i * -11}s infinite`,
           }}
         />
       ))}
-      <div style={styles.grain} />
+      <div className="aurora-dots" style={{ position: 'absolute', inset: 0 }} />
     </div>
   )
 }
@@ -48,11 +60,6 @@ const styles = {
     overflow: 'hidden',
     pointerEvents: 'none',
     backgroundColor: 'var(--bg-canvas)',
-  },
-  // very faint vignette so the edges stay dark and text stays readable
-  grain: {
-    position: 'absolute',
-    inset: 0,
-    background: 'radial-gradient(ellipse at 50% 40%, transparent 0%, rgba(6, 6, 12, 0.55) 80%)',
+    transition: 'background-color 600ms ease',
   },
 }

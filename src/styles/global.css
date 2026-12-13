@@ -1,32 +1,54 @@
 /* Circaday Global Styles */
 
+/* ── DAWN (default): light pastel iridescent glass ─────────────────────── */
 :root {
-  /* canvas behind everything (the aurora sits on top of this) */
-  --bg-canvas: #06060c;
-  /* full-screen panels: lightly tinted so the aurora shows through */
-  --bg-base: rgba(10, 10, 20, 0.35);
-  /* glass layers */
-  --bg-surface: rgba(255, 255, 255, 0.045);
-  --bg-elevated: rgba(255, 255, 255, 0.07);
-  --border: rgba(255, 255, 255, 0.12);
-  --text-primary: #f1f0fa;
-  --text-secondary: #c2c0d8; /* raised from #b4b2cc: >=4.5:1 even on stacked glass over the brightest aurora */
-  --text-muted: #b3b1cb; /* >=4.5:1 on single glass over the brightest aurora; dimmer than secondary */
-  --accent: #9d8cf0;
-  --accent-soft: rgba(157, 140, 240, 0.16);
+  --bg-canvas: #dfe3f6;
+  --bg-base: rgba(255, 255, 255, 0.22);
+  --bg-surface: rgba(255, 255, 255, 0.46);
+  --bg-elevated: rgba(255, 255, 255, 0.62);
+  --border: rgba(255, 255, 255, 0.78);
+  --text-primary: #2a2950;
+  --text-secondary: #4f4d7a;
+  --text-muted: #67658f;
+  --accent: #7b6cf0;
+  --accent-soft: rgba(123, 108, 240, 0.16);
+  --accent-gradient: linear-gradient(135deg, #8f7cf7 0%, #7b8cf6 55%, #6fa3f5 100%);
 
-  --glass-blur: 18px;
-  --glass-saturate: 160%;
-  --glass-shadow: 0 10px 32px -12px rgba(0, 0, 0, 0.55);
+  --glass-blur: 22px;
+  --glass-saturate: 140%;
+  --glass-shadow: 0 18px 40px -18px rgba(76, 70, 140, 0.38), 0 4px 12px -6px rgba(76, 70, 140, 0.18);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(120, 110, 200, 0.10);
+  --glass-sheen: 0 0 0 1px rgba(255, 255, 255, 0.55);
+  --rim: conic-gradient(from 210deg, rgba(255,255,255,0.95), #f9c6e4, #bde7ff, #c9f7df, #fff1b8, #e3d2ff, rgba(255,255,255,0.95));
+  --rim-opacity: 0.85;
+  --inset-field: inset 0 2px 6px rgba(76, 70, 140, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
+  --iridescent: linear-gradient(120deg, #c4b5fd 0%, #a5d8ff 35%, #f9c6e4 65%, #fde68a 100%);
+}
+
+/* ── DUSK: deep indigo glass with chromatic rims (evening / chosen) ──────── */
+:root[data-theme="dusk"] {
+  --bg-canvas: #17152e;
+  --bg-base: rgba(16, 14, 34, 0.35);
+  --bg-surface: rgba(255, 255, 255, 0.06);
+  --bg-elevated: rgba(255, 255, 255, 0.09);
+  --border: rgba(255, 255, 255, 0.14);
+  --text-primary: #f1f0fa;
+  --text-secondary: #c2c0d8;
+  --text-muted: #b3b1cb;
+  --accent: #a596f7;
+  --accent-soft: rgba(165, 150, 247, 0.18);
+  --glass-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6);
   --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --glass-sheen: inset 0 0 0 1px rgba(190, 170, 255, 0.05), 0 0 28px -14px rgba(120, 210, 255, 0.45);
-  --iridescent: linear-gradient(120deg, #a78bfa 0%, #7dd3fc 35%, #f9a8d4 65%, #fcd34d 100%);
+  --glass-sheen: 0 0 26px -12px rgba(140, 200, 255, 0.45);
+  --rim: conic-gradient(from 200deg, #6d5cff, #3ec5ff, #7af5c4, #f7a8e0, #ff8fb1, #6d5cff);
+  --rim-opacity: 0.9;
+  --inset-field: inset 0 2px 6px rgba(0, 0, 0, 0.35), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
 }
 
 :root[data-stim="low"] {
-  --glass-blur: 10px;
-  --glass-saturate: 115%;
-  --glass-sheen: inset 0 0 0 1px rgba(190, 170, 255, 0.04);
+  --glass-blur: 12px;
+  --glass-saturate: 110%;
+  --rim-opacity: 0.45;
 }
 
 * {
@@ -40,6 +62,7 @@ html, body {
   width: 100%;
   overflow-x: hidden;
   background-color: var(--bg-canvas);
+  transition: background-color 600ms ease;
   color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -116,56 +139,73 @@ h1, h2, h3 {
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
   box-shadow: var(--glass-highlight), var(--glass-sheen), var(--glass-shadow);
-  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease;
+  transition: transform 220ms ease, box-shadow 220ms ease, border-color 220ms ease, background-color 600ms ease;
 }
 
-/* Inputs stay glass but flat (no drop shadow) */
-input[style*="var(--bg-elevated)"],
-textarea[style*="var(--bg-elevated)"],
-select[style*="var(--bg-elevated)"],
-input[style*="var(--bg-base)"],
-textarea[style*="var(--bg-base)"],
-select[style*="var(--bg-base)"] {
-  box-shadow: var(--glass-highlight);
+/* Glass panels (divs/sections only): iridescent rim via a masked pseudo-element.
+   Inline position (fixed/absolute) still wins over this relative. */
+div[style*="var(--bg-elevated)"],
+div[style*="var(--bg-surface)"],
+section[style*="var(--bg-elevated)"],
+nav[style*="var(--bg-surface)"] {
+  position: relative;
+}
+div[style*="var(--bg-elevated)"]::before,
+div[style*="var(--bg-surface)"]::before,
+nav[style*="var(--bg-surface)"]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: var(--rim);
+  opacity: var(--rim-opacity);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+
+/* Fields look pressed INTO the glass */
+input[style*="var(--bg-"], textarea[style*="var(--bg-"], select[style*="var(--bg-"] {
+  box-shadow: var(--inset-field);
 }
 
 /* Pop out on hover (mouse only, so it doesn't stick after a tap) / keyboard focus, recede on press */
 @media (hover: hover) and (pointer: fine) {
   button[style*="var(--bg-elevated)"]:hover {
     transform: translateY(-2px);
-    box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+    box-shadow: var(--glass-highlight), 0 0 0 1px var(--accent-soft), 0 0 32px -10px rgba(125, 211, 252, 0.55), var(--glass-shadow);
   }
 }
 button[style*="var(--bg-elevated)"]:focus-visible {
   transform: translateY(-2px);
-  box-shadow: var(--glass-highlight), 0 0 0 1px rgba(200, 185, 255, 0.18), 0 0 32px -10px rgba(125, 211, 252, 0.55), 0 16px 36px -14px rgba(0, 0, 0, 0.6);
+  box-shadow: var(--glass-highlight), 0 0 0 1px var(--accent-soft), 0 0 32px -10px rgba(125, 211, 252, 0.55), var(--glass-shadow);
 }
 button[style*="var(--bg-elevated)"]:active {
   transform: translateY(0) scale(0.985);
 }
 
-/* Primary buttons get the iridescent fill */
+/* Primary buttons: lavender-periwinkle gradient, white text, soft glow */
 button[style*="background-color: var(--accent)"] {
-  background-image: var(--iridescent);
-  background-size: 200% 200%;
-  color: #120f24 !important;
-  box-shadow: 0 8px 28px -10px rgba(167, 139, 250, 0.65);
-  animation: iri-shift 14s ease-in-out infinite;
-}
-
-@keyframes iri-shift {
-  0%, 100% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
+  background-image: var(--accent-gradient);
+  color: #ffffff !important;
+  box-shadow: 0 10px 26px -10px rgba(111, 124, 245, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  animation: none;
 }
 
 /* Inputs: soft glowing focus */
 input:focus, textarea:focus, select:focus {
   border-color: var(--accent) !important;
-  box-shadow: 0 0 0 3px var(--accent-soft), var(--glass-highlight);
+  box-shadow: 0 0 0 3px var(--accent-soft), var(--inset-field);
+}
+
+/* Clock orb: in Dusk it becomes the deep-indigo tile with a chromatic rim */
+:root[data-theme="dusk"] .clock-orb {
+  background: radial-gradient(circle at 30% 30%, #2b2550 0%, #15132b 70%) !important;
 }
 
 /* Calm modes: no ambient motion */
-:root[data-stim="low"] button[style*="background-color: var(--accent)"] { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
