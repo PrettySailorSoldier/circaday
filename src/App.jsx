@@ -20,6 +20,8 @@ import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
+import NextCommitment from './components/home/NextCommitment'
+import { rotatedSurface } from './lib/focusModes'
 import { useTodayTasks } from './hooks/useTodayTasks'
 import ZonesHome from './components/home/ZonesHome'
 import DeckHome from './components/home/DeckHome'
@@ -34,7 +36,8 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
   const tasksApi = useTodayTasks()
   const [layoutOverride, setLayoutOverride] = useState(readLayoutOverride)
 
-  const autoSurface = toolConfig?.planningSurface ?? 'timeline'
+  const baseSurface = toolConfig?.planningSurface ?? 'timeline'
+  const autoSurface = toolConfig?.novelty === 'rotate' ? rotatedSurface(baseSurface) : baseSurface
   const surface = layoutOverride ?? autoSurface
   const tone = toolConfig?.tone ?? 'direct'
 
@@ -58,6 +61,7 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
       </div>
 
       <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
 
       {surface === 'zones' && (
         <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />
@@ -193,6 +197,7 @@ function MainApp() {
             <MirrorTab 
               initialActiveSession={workSessionTrigger} 
               onClearTrigger={() => setWorkSessionTrigger(null)} 
+              toolConfig={toolConfig}
             />
           )}
           {activeTab === 'plan' && <PlanTab />}

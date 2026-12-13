@@ -116,6 +116,25 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onP
         onChronotypeUpdate={onChronotypeUpdate}
       />
 
+      {/* Optional ADHD screener link — never a diagnosis */}
+      {(profile?.hyperfocus_tendency >= 7 || profile?.distractibility_score >= 7 || profile?.initiation_difficulty >= 7) && (
+        <div style={styles.card}>
+          <p style={styles.cardLabel}>Curious about ADHD traits?</p>
+          <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 8px 0' }}>
+            Some of your answers overlap with common ADHD experiences. That's not a diagnosis. If you want to explore it,
+            the WHO's free 6-question ASRS screener is a starting point, and a clinician can give you a real answer.
+          </p>
+          <a
+            href="https://www.hcp.med.harvard.edu/ncs/asrs.php"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--accent)' }}
+          >
+            ASRS screener (Harvard / WHO) ↗
+          </a>
+        </div>
+      )}
+
       {/* Retake */}
       <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>
         {hasDimensions ? 'Retake Assessment' : 'Take the Full Assessment'}

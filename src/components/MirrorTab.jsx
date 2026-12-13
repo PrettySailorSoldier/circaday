@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { createWorkSession, getWorkSessions, deleteWorkSession, getCurrentUser } from '../lib/db'
+import { resolveBreakMode, brakeThresholdMin, FIXED_WORK_MIN, FIXED_BREAK_MIN } from '../lib/focusModes'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -653,7 +654,7 @@ function ModeToggle({ mode, onChange }) {
 
 // ─── Main Component ────────────────────────────────────────────────────────────
 
-export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
+export default function MirrorTab({ initialActiveSession, onClearTrigger, toolConfig }) {
   const [userId, setUserId] = useState(null)
   const [sessions, setSessions] = useState([])
   const [mode, setMode] = useState('log')                 // 'log' | 'insights'
@@ -663,6 +664,9 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
   const [formData, setFormData] = useState(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
   const intervalRef = useRef(null)
+  const [brakeSnoozedUntil, setBrakeSnoozedUntil] = useState(0) // minutes
+  const [breaksAcknowledged, setBreaksAcknowledged] = useState(0)
+  const breakMode = resolveBreakMode(toolConfig?.breakMode)
 
   useEffect(() => {
     async function init() {
@@ -703,6 +707,8 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
 
   function handleStart() {
     setActiveSession({ startTime: new Date() })
+    setBrakeSnoozedUntil(0)
+    setBreaksAcknowledged(0)
   }
 
   function handleStop() {
@@ -713,6 +719,8 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
     setActiveSession(null)
     setShowLogForm(false)
     setFormData(EMPTY_FORM)
+    setBrakeSnoozedUntil(0)
+    setBreaksAcknowledged(0)
   }
 
   async function handleSave() {
@@ -734,6 +742,7 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
       was_planned: formData.wasPlanned,
       was_interrupted: formData.wasInterrupted,
       notes: formData.notes.trim() || null,
+      break_mode: breakMode,
     }
 
     const { error } = await createWorkSession(userId, payload)
@@ -748,6 +757,8 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
     setShowLogForm(false)
     setFormData(EMPTY_FORM)
     setSaving(false)
+    setBrakeSnoozedUntil(0)
+    setBreaksAcknowledged(0)
   }
 
   async function handleDelete(sessionId) {
@@ -774,6 +785,44 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
             <p style={styles.timerStartedAt}>started at {formatTime(activeSession.startTime.toISOString())}</p>
             <div style={styles.timerDisplay}>{formatElapsed(elapsedSeconds)}</div>
           </motion.div>
+
+          {(() => {
+            const elapsedMin = Math.floor(elapsedSeconds / 60)
+            const brakeAt = brakeThresholdMin(toolConfig?.medianFocusMin)
+            const showBrake = toolConfig?.hyperfocusBrakes && elapsedMin >= brakeAt && elapsedMin >= brakeSnoozedUntil
+            const breakDue = breakMode === 'fixed' && Math.floor(elapsedMin / FIXED_WORK_MIN) > breaksAcknowledged
+
+            if (showBrake) {
+              return (
+                <div style={styles.checkInCard}>
+                  <p style={styles.checkInTitle}>{elapsedMin} minutes in</p>
+                  <p style={styles.checkInText}>Quick body check: water, stretch, bathroom, and a look at the clock.</p>
+                  <div style={styles.checkInRow}>
+                    <button style={styles.checkInBtn} onClick={() => setBrakeSnoozedUntil(elapsedMin + 15)}>Keep going +15 min</button>
+                    <button style={styles.checkInBtnPrimary} onClick={handleStop}>Wrap up</button>
+                  </div>
+                </div>
+              )
+            }
+            if (breakDue) {
+              return (
+                <div style={styles.checkInCard}>
+                  <p style={styles.checkInTitle}>Planned break</p>
+                  <p style={styles.checkInText}>{FIXED_BREAK_MIN} minutes away from the screen, then come back.</p>
+                  <div style={styles.checkInRow}>
+                    <button style={styles.checkInBtnPrimary} onClick={() => setBreaksAcknowledged(Math.floor(elapsedMin / FIXED_WORK_MIN))}>Got it</button>
+                  </div>
+                </div>
+              )
+            }
+            return (
+              <p style={styles.breakModeNote}>
+                {breakMode === 'fixed'
+                  ? `This week: breaks every ${FIXED_WORK_MIN} min`
+                  : 'This week: take breaks when you notice you need one'}
+              </p>
+            )
+          })()}
 
           <motion.button
             style={styles.stopBtn}
@@ -968,6 +1017,41 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
 // ─── Styles ────────────────────────────────────────────────────────────────────
 
 const styles = {
+  checkInCard: {
+    width: '100%',
+    maxWidth: '320px',
+    boxSizing: 'border-box',
+    margin: '16px 0',
+    padding: '14px 16px',
+    borderRadius: '14px',
+    border: '1px solid var(--accent)',
+    backgroundColor: 'var(--bg-elevated)',
+    textAlign: 'center',
+  },
+  checkInTitle: { fontFamily: "'Fraunces', serif", fontSize: '18px', color: 'var(--text-primary)', margin: '0 0 4px 0' },
+  checkInText: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', margin: '0 0 12px 0' },
+  checkInRow: { display: 'flex', gap: '8px', justifyContent: 'center' },
+  checkInBtn: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '13px',
+    padding: '8px 12px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'transparent',
+    color: 'var(--text-secondary)',
+    cursor: 'pointer',
+  },
+  checkInBtnPrimary: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '13px',
+    padding: '8px 12px',
+    borderRadius: '10px',
+    border: 'none',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+  breakModeNote: { fontFamily: "'Inter', sans-serif", fontSize: '12px', color: 'var(--text-muted)', margin: '12px 0' },
   container: {
     padding: '24px 20px 40px',
     display: 'flex',
