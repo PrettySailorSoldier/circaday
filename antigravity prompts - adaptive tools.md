@@ -31,8 +31,9 @@ These prompts change the model from **profile → schedule** to **profile + logg
 | 7 | Bug fixes from code review | Local dates (not UTC), stuck loading, placeholder text, sign out, today-list rollover |
 | 8 | Research-based helpers | Start helper, light cues, parking lot, buddy share, honest habit timeline, "what your plan is based on" |
 | 9 | Second review | .env untracked, config refresh, quiz resume, password reset, energy memory, protect/adapt helpers, dead code |
+| 10 | Calmer dashboard + environment | One helper card at a time for sensory-sensitive users; quiz environment pre-fills Mirror |
 
-**For the Claude Code loop:** run P0 through 9 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
+**For the Claude Code loop:** run P0 through 10 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
 
 **Note:** this starts Supabase fresh. Test accounts and data in Appwrite are not copied over, so you'll sign up again.
 
@@ -4643,6 +4644,177 @@ EDGE CASES:
 - If the questions change in a future version, saved answers for removed question ids are dropped automatically.
 - A password-reset link opened in a different browser still works. Supabase signs the user in from the link, and the recovery screen appears.
 - If `onAuthStateChange` fires `PASSWORD_RECOVERY` after the first render, the listener catches it too.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 10 — Calmer dashboard for sensory-sensitive users + environment carry-over
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. Run this after Prompt 9.
+
+Two gaps came up when checking that every profile type is served well:
+
+1. **Sensory-sensitive users (`toolConfig.sensory === 'low_stim'`) can get four or five stacked cards** on the dashboard: layout switcher, countdown, light cue, start helper, and the layout itself. Reduced motion alone isn't enough. For these users:
+   - The layout switcher collapses to a small "Change layout" link.
+   - Only ONE helper card shows at a time, in this priority: next commitment, then light cue, then start helper.
+2. **The quiz asks which environment you work best in** (`environment_pref`, same ids as Mirror's environments: silent / ambient_music / content_audio / noisy / variable), but the Mirror log form always starts blank. Pre-fill it, so the Mirror's environment insight compares what you believe with what you log.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Inline JS styles only. No new npm packages.
+
+FILE SCOPE:
+- REPLACE ENTIRELY: `src/components/home/LightCue.jsx` (full contents below)
+- MODIFY: `src/components/home/NextCommitment.jsx` (export one helper), `src/lib/toolConfig.js`, `src/App.jsx` (Dashboard only), `src/components/MirrorTab.jsx`
+- DO NOT CHANGE: any other file.
+
+### 1. REPLACE `src/components/home/LightCue.jsx`
+
+```jsx
+import { useState, useEffect } from 'react'
+
+// 'morning' in the first 2 hours after waking, 'evening' 14–16 h after waking, otherwise null
+export function getLightCueKind(wakeHour, hour = new Date().getHours()) {
+  if (!Number.isInteger(wakeHour)) return null
+  const sinceWake = (hour - wakeHour + 24) % 24
+  if (sinceWake < 2) return 'morning'
+  if (sinceWake >= 14 && sinceWake < 16) return 'evening'
+  return null
+}
+
+// Shown only when toolConfig.lightCues is true (high social jetlag)
+export default function LightCue({ wakeHour, tone = 'direct' }) {
+  const [hour, setHour] = useState(() => new Date().getHours())
+
+  useEffect(() => {
+    const id = setInterval(() => setHour(new Date().getHours()), 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  const kind = getLightCueKind(wakeHour, hour)
+  if (!kind) return null
+  const inviting = tone === 'invitational'
+
+  const text = kind === 'morning'
+    ? (inviting
+      ? 'Morning light could help: time outside or by a bright window soon after waking nudges a late body clock earlier.'
+      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.')
+    : (inviting
+      ? 'Evening: dimmer lights and screens could make tomorrow morning easier.'
+      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.')
+
+  return (
+    <div style={styles.card}>
+      <span style={styles.icon}>{kind === 'morning' ? '☀️' : '🌙'}</span>
+      <span style={styles.text}>{text}</span>
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '380px',
+    boxSizing: 'border-box',
+    display: 'flex',
+    gap: '10px',
+    alignItems: 'flex-start',
+    padding: '10px 14px',
+    marginBottom: '16px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  icon: { fontSize: '18px' },
+  text: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 },
+}
+```
+
+### 2. MODIFY `src/components/home/NextCommitment.jsx`
+
+Add this exported helper above the component. It returns whether the card would currently render anything:
+
+```javascript
+export function hasVisibleCommitment(fixedBlocks = [], mode = 'normal', date = new Date()) {
+  if (mode === 'normal' || !fixedBlocks.length) return false
+  const next = nextFixedBlock(fixedBlocks, date)
+  if (!next) return false
+  if (next.inside || mode === 'runway') return true
+  return next.minutesUntil <= 90
+}
+```
+
+(`nextFixedBlock` is already imported in this file from `../../lib/focusModes`.)
+
+### 3. MODIFY `src/lib/toolConfig.js`
+
+In the returned object, directly after `sensory: …,`, add:
+
+```javascript
+    environmentPref: p.environment_pref ?? null,
+```
+
+### 4. MODIFY `src/App.jsx` (Dashboard)
+
+- Change the LightCue import to `import LightCue, { getLightCueKind } from './components/home/LightCue'`.
+- Change the NextCommitment import to `import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'`.
+- Inside `Dashboard`, after `const tone = …`, add:
+
+```javascript
+  const lowStim = toolConfig?.sensory === 'low_stim'
+  const [showLayoutPicker, setShowLayoutPicker] = useState(false)
+  const lightWakeHour = toolConfig?.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour
+  const commitmentVisible = hasVisibleCommitment(toolConfig?.fixedBlocks ?? [], toolConfig?.interruptionMode)
+  const lightVisible = !!toolConfig?.lightCues && !!getLightCueKind(lightWakeHour)
+  // Sensory-sensitive users get one helper card at a time
+  const showCommitment = commitmentVisible
+  const showLight = lightVisible && !(lowStim && showCommitment)
+  const showStartHelper = !(lowStim && (showCommitment || showLight))
+```
+
+- Replace the `<LayoutSwitcher … />` element with:
+
+```jsx
+      {lowStim && !showLayoutPicker ? (
+        <button
+          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', marginBottom: '16px' }}
+          onClick={() => setShowLayoutPicker(true)}
+        >
+          Change layout
+        </button>
+      ) : (
+        <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      )}
+```
+
+- Wrap the existing `<NextCommitment … />` in `{showCommitment && ( … )}`.
+- Replace the condition `{toolConfig?.lightCues && (` around `<LightCue` with `{showLight && (`, and pass `wakeHour={lightWakeHour}`.
+- Wrap the existing `<StartHelper … />` in `{showStartHelper && ( … )}`.
+
+### 5. MODIFY `src/components/MirrorTab.jsx`
+
+In `handleStart`, directly after `setActiveSession({ startTime: new Date() })`, add:
+
+```javascript
+    if (toolConfig?.environmentPref) {
+      setFormData((f) => ({ ...f, environment: f.environment || toolConfig.environmentPref }))
+    }
+```
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. Profile with `sensory_sensitivity` 8, a fixed block starting within 90 minutes and `interruption_style` 'time_blindness': the dashboard shows "Change layout" (tapping it reveals the switcher) and only the COMING UP card. No light cue, no start helper.
+3. The same profile with no fixed blocks, `social_jetlag` 200, within 2 hours of the wake hour: only the light cue shows.
+4. The same profile outside the light windows: only the start helper shows.
+5. A profile with `sensory_sensitivity` 3: everything shows as before.
+6. With `environment_pref` 'content_audio', starting a Mirror session and stopping it shows the log form with "Content" already selected, and it can still be changed.
+
+EDGE CASES:
+- `getLightCueKind` with a null wake hour returns null, so nothing shows and nothing crashes.
+- The Momentum button always shows. It is the main action, not a helper card.
 
 ===== COPY TO HERE =====
 
