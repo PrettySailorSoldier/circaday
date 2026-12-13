@@ -20,6 +20,10 @@ import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
+import { useTodayTasks } from './hooks/useTodayTasks'
+import ZonesHome from './components/home/ZonesHome'
+import DeckHome from './components/home/DeckHome'
+import LayoutSwitcher, { readLayoutOverride, writeLayoutOverride } from './components/home/LayoutSwitcher'
 
 function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSession, onEndSession, onOpenMomentum }) {
   const now = new Date()
@@ -27,6 +31,17 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
   const currentMinute = now.getMinutes()
   const schedule = toolConfig?.schedule?.length ? toolConfig.schedule : (archetype?.arcSchedule || [])
   const currentPhase = useCurrentPhase(schedule)
+  const tasksApi = useTodayTasks()
+  const [layoutOverride, setLayoutOverride] = useState(readLayoutOverride)
+
+  const autoSurface = toolConfig?.planningSurface ?? 'timeline'
+  const surface = layoutOverride ?? autoSurface
+  const tone = toolConfig?.tone ?? 'direct'
+
+  function handleLayoutChange(value) {
+    setLayoutOverride(value)
+    writeLayoutOverride(value)
+  }
 
   return (
     <div style={styles.dashboardContainer}>
@@ -42,33 +57,43 @@ function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSes
         )}
       </div>
 
-      <CircadianClock
-        arcSchedule={schedule}
-        currentHour={currentHour}
-        currentMinute={currentMinute}
-        isSessionActive={isSessionActive}
-      />
+      <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
 
-      {isSessionActive ? (
-        <DaySchedule
-          arcSchedule={schedule}
-          currentPhase={currentPhase}
-          onEndSession={onEndSession}
-        />
-      ) : (
-        <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-          {currentPhase && <PhaseCard phase={currentPhase} />}
-          <button
-            style={styles.startSessionBtn}
-            onClick={() => onStartSession({ schedule, archetype: archetype?.name })}
-          >
-            Start Guided Session
-          </button>
-          <button style={styles.momentumBtn} onClick={onOpenMomentum}>
-            🚀 Momentum
-          </button>
-        </div>
+      {surface === 'zones' && (
+        <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />
       )}
+
+      {(surface === 'deck' || surface === 'energy_deck') && (
+        <DeckHome tasksApi={tasksApi} askEnergyFirst={surface === 'energy_deck'} tone={tone} />
+      )}
+
+      {surface === 'timeline' && (
+        <>
+          <CircadianClock
+            arcSchedule={schedule}
+            currentHour={currentHour}
+            currentMinute={currentMinute}
+            isSessionActive={isSessionActive}
+          />
+          {isSessionActive ? (
+            <DaySchedule arcSchedule={schedule} currentPhase={currentPhase} onEndSession={onEndSession} />
+          ) : (
+            <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+              {currentPhase && <PhaseCard phase={currentPhase} />}
+              <button
+                style={styles.startSessionBtn}
+                onClick={() => onStartSession({ schedule, archetype: archetype?.name })}
+              >
+                {tone === 'invitational' ? 'Start a session?' : 'Start Guided Session'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      <button style={{ ...styles.momentumBtn, marginTop: '16px' }} onClick={onOpenMomentum}>
+        🚀 Momentum
+      </button>
     </div>
   )
 }
