@@ -22,6 +22,7 @@ import { useCurrentPhase } from './hooks/useCurrentPhase'
 import { useToolConfig } from './hooks/useToolConfig'
 import { supabase, isRecoveryLink } from './lib/supabase'
 import SetNewPassword from './components/SetNewPassword'
+import AuroraBackdrop from './components/AuroraBackdrop'
 import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
 import StartHelper from './components/home/StartHelper'
@@ -168,6 +169,12 @@ function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const { archetype, profile, loading, reload } = useArchetype()
   const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)
+  // Sensory-sensitive users: calmer glass + no ambient motion (read by global.css)
+  useEffect(() => {
+    const low = toolConfig?.sensory === 'low_stim'
+    if (low) document.documentElement.dataset.stim = 'low'
+    else delete document.documentElement.dataset.stim
+  }, [toolConfig?.sensory])
   // Pick up new sleep logs / Mirror sessions whenever the dashboard is opened
   useEffect(() => {
     if (activeTab === 'dashboard') refreshToolConfig()
@@ -328,54 +335,63 @@ export default function App() {
 
   if (loading) {
     return (
-      <div style={styles.loadingContainer}>
-        <div style={styles.loadingText}>Loading...</div>
-      </div>
+      <>
+        <AuroraBackdrop />
+        <div style={styles.loadingContainer}>
+          <div style={styles.loadingText}>Loading...</div>
+        </div>
+      </>
     )
   }
 
   if (recovering) {
     return (
-      <SetNewPassword
-        onDone={() => {
-          setRecovering(false)
-          checkSession()
-          navigate('/')
-        }}
-      />
+      <>
+        <AuroraBackdrop />
+        <SetNewPassword
+          onDone={() => {
+            setRecovering(false)
+            checkSession()
+            navigate('/')
+          }}
+        />
+      </>
     )
   }
 
   return (
-    <Routes>
-      <Route path="/auth" element={
-        session ? <Navigate to="/" /> : <Auth onLogin={checkSession} />
-      } />
-      <Route path="/quiz" element={
-        !session ? <Navigate to="/auth" /> :
-        <QuizFlow
-          userId={session.user.id}
-          onComplete={handleQuizComplete}
-        />
-      } />
-      <Route path="/reveal" element={
-        !session ? <Navigate to="/auth" /> :
-        !quizArchetype ? <Navigate to="/quiz" /> :
-        <ProfileReveal
-          archetype={quizArchetype}
-          scores={quizScores}
-          onContinue={() => {
-            setProfile(savedProfile ?? { archetype_id: quizScores?.archetype_id ?? quizArchetype.id })
-            navigate('/')
-          }}
-        />
-      } />
-      <Route path="/" element={
-        !session ? <Navigate to="/auth" /> :
-        !profile ? <Navigate to="/quiz" /> :
-        <MainApp />
-      } />
-    </Routes>
+    <>
+      <AuroraBackdrop />
+      <Routes>
+        <Route path="/auth" element={
+          session ? <Navigate to="/" /> : <Auth onLogin={checkSession} />
+        } />
+        <Route path="/quiz" element={
+          !session ? <Navigate to="/auth" /> :
+          <QuizFlow
+            userId={session.user.id}
+            onComplete={handleQuizComplete}
+          />
+        } />
+        <Route path="/reveal" element={
+          !session ? <Navigate to="/auth" /> :
+          !quizArchetype ? <Navigate to="/quiz" /> :
+          <ProfileReveal
+            archetype={quizArchetype}
+            scores={quizScores}
+            onContinue={() => {
+              setProfile(savedProfile ?? { archetype_id: quizScores?.archetype_id ?? quizArchetype.id })
+              navigate('/')
+            }}
+          />
+        } />
+        <Route path="/" element={
+          !session ? <Navigate to="/auth" /> :
+          !profile ? <Navigate to="/quiz" /> :
+          <MainApp />
+        } />
+      </Routes>
+    </>
   )
 }
 
@@ -400,7 +416,7 @@ const styles = {
   },
   mainContent: {
     flex: 1,
-    paddingBottom: '80px',
+    paddingBottom: '100px',
     overflowY: 'auto'
   },
   dashboardContainer: {

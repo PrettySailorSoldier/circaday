@@ -55,7 +55,7 @@ const styles = {
     gap: '2px',
     padding: '12px 14px',
     borderLeft: '4px solid var(--accent)',
-    borderRadius: '10px',
+    borderRadius: '8px 22px 22px 8px',
     backgroundColor: 'var(--bg-elevated)',
   },
   nowLabel: { fontFamily: "'Inter', sans-serif", fontSize: '10px', letterSpacing: '0.08em', color: 'var(--text-muted)' },
@@ -63,7 +63,7 @@ const styles = {
   nowTip: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)' },
   zone: {
     padding: '12px 14px',
-    borderRadius: '14px',
+    borderRadius: '22px 8px 22px 8px',
     border: '1px solid var(--border)',
     backgroundColor: 'var(--bg-elevated)',
   },

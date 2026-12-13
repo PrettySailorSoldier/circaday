@@ -79,7 +79,7 @@ const styles = {
   },
   card: {
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '16px',
+    borderRadius: '24px 24px 24px 8px',
     padding: '20px',
     borderLeft: '3px solid',
     position: 'relative'
