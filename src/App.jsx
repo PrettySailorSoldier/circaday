@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
-import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import { getProfile, updateProfile, getCurrentUser } from './lib/db'
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
+import { updateProfile, getCurrentUser, fetchProfile } from './lib/db'
 import { modifierFromArchetypeId } from './lib/scoring'
 import Auth from './components/Auth'
 import QuizFlow from './components/QuizFlow'
@@ -302,6 +302,8 @@ export default function App() {
   const [quizScores, setQuizScores] = useState(null)
   const [savedProfile, setSavedProfile] = useState(null)
   const navigate = useNavigate()
+  const location = useLocation()
+  const [profileError, setProfileError] = useState(false)
   const [recovering, setRecovering] = useState(isRecoveryLink)
 
   useEffect(() => {
@@ -316,6 +318,7 @@ export default function App() {
   }, [])
 
   async function checkSession() {
+    setLoading(true)
     const { data: { user } } = await getCurrentUser()
     if (!user) {
       setSession(null)
@@ -323,14 +326,21 @@ export default function App() {
       setLoading(false)
       return
     }
+    // Load the profile BEFORE exposing the session to the routes, so "/" never
+    // sees a signed-in user with a not-yet-loaded profile and redirects to the quiz.
+    await checkProfile(user.id)
     setSession({ user })
-    checkProfile(user.id)
+    setLoading(false)
   }
 
   async function checkProfile(userId) {
-    const profileData = await getProfile(userId)
+    setProfileError(false)
+    const { profile: profileData, error } = await fetchProfile(userId)
+    if (error) {
+      setProfileError(true)
+      return
+    }
     setProfile(profileData)
-    setLoading(false)
   }
 
   // QuizFlow scores the answers and saves them to Supabase before calling this.
@@ -367,6 +377,25 @@ export default function App() {
     )
   }
 
+  if (profileError) {
+    return (
+      <>
+        <AuroraBackdrop />
+        <div style={styles.loadingContainer}>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
+            <div style={styles.loadingText}>Couldn't load your profile. Check your connection.</div>
+            <button
+              style={{ padding: '10px 20px', borderRadius: '999px', backgroundColor: 'var(--accent)', color: '#fff', cursor: 'pointer' }}
+              onClick={checkSession}
+            >
+              Try again
+            </button>
+          </div>
+        </div>
+      </>
+    )
+  }
+
   return (
     <>
       <AuroraBackdrop />
@@ -376,6 +405,7 @@ export default function App() {
         } />
         <Route path="/quiz" element={
           !session ? <Navigate to="/auth" /> :
+          (profile && !location.state?.retake) ? <Navigate to="/" /> :
           <QuizFlow
             userId={session.user.id}
             onComplete={handleQuizComplete}

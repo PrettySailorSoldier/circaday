@@ -9,7 +9,7 @@
   --border: rgba(255, 255, 255, 0.78);
   --text-primary: #2a2950;
   --text-secondary: #4f4d7a;
-  --text-muted: #67658f;
+  --text-muted: #5d5b85; /* darkened from #67658f: >=4.5:1 even directly on the page over the darkest mist */
   --accent: #7b6cf0;
   --accent-soft: rgba(123, 108, 240, 0.16);
   --accent-gradient: linear-gradient(135deg, #8f7cf7 0%, #7b8cf6 55%, #6fa3f5 100%);

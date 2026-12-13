@@ -262,7 +262,7 @@ const styles = {
   },
   habitCard: {
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '14px',
+    borderRadius: '24px',
     padding: '16px'
   },
   habitHeader: {
@@ -308,7 +308,7 @@ const styles = {
   },
   addForm: {
     backgroundColor: 'var(--bg-surface)',
-    borderRadius: '14px',
+    borderRadius: '24px',
     padding: '16px',
     marginBottom: '16px',
     overflow: 'hidden'
@@ -318,7 +318,7 @@ const styles = {
     padding: '12px 14px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '16px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-primary)',
@@ -346,7 +346,7 @@ const styles = {
     padding: '12px',
     backgroundColor: 'var(--bg-elevated)',
     border: '1px solid var(--border)',
-    borderRadius: '10px',
+    borderRadius: '999px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-secondary)',
@@ -357,7 +357,7 @@ const styles = {
     padding: '12px',
     backgroundColor: 'var(--accent)',
     border: 'none',
-    borderRadius: '10px',
+    borderRadius: '999px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     fontWeight: '500',
@@ -369,7 +369,7 @@ const styles = {
     padding: '14px',
     backgroundColor: 'var(--bg-surface)',
     border: '1px dashed var(--border)',
-    borderRadius: '12px',
+    borderRadius: '20px',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',
     color: 'var(--text-secondary)',

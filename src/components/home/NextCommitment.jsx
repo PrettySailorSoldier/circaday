@@ -66,7 +66,7 @@ const styles = {
     gap: '2px',
     padding: '10px 14px',
     marginBottom: '16px',
-    borderRadius: '12px',
+    borderRadius: '24px',
     border: '1px solid var(--border)',
     backgroundColor: 'var(--bg-elevated)',
   },

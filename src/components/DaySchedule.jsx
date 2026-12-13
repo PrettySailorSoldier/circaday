@@ -204,7 +204,7 @@ const styles = {
     fontSize: '10px',
     fontWeight: '700',
     padding: '4px 8px',
-    borderRadius: '12px',
+    borderRadius: '999px',
     letterSpacing: '0.05em'
   },
   endButton: {
@@ -213,7 +213,7 @@ const styles = {
     backgroundColor: 'transparent',
     border: '1px solid var(--text-muted)',
     color: 'var(--text-muted)',
-    borderRadius: '10px',
+    borderRadius: '999px',
     cursor: 'pointer',
     fontFamily: "'Inter', sans-serif",
     fontSize: '14px',

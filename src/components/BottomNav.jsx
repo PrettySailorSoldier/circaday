@@ -62,7 +62,7 @@ const styles = {
     height: '64px',
     backgroundColor: 'var(--bg-surface)',
     border: '1px solid var(--border)',
-    borderRadius: '24px',
+    borderRadius: '28px',
     zIndex: 30, // above page content, below Mirror's log sheet (40/50)
   },
   tab: {
