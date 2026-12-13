@@ -30,8 +30,9 @@ These prompts change the model from **profile → schedule** to **profile + logg
 | 6 | Focus modules | Hyperfocus brakes, break A/B test, countdowns, layout rotation, ASRS link |
 | 7 | Bug fixes from code review | Local dates (not UTC), stuck loading, placeholder text, sign out, today-list rollover |
 | 8 | Research-based helpers | Start helper, light cues, parking lot, buddy share, honest habit timeline, "what your plan is based on" |
+| 9 | Second review | .env untracked, config refresh, quiz resume, password reset, energy memory, protect/adapt helpers, dead code |
 
-**For the Claude Code loop:** run P0 through 8 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
+**For the Claude Code loop:** run P0 through 9 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
 
 **Note:** this starts Supabase fresh. Test accounts and data in Appwrite are not copied over, so you'll sign up again.
 
@@ -4224,6 +4225,424 @@ EDGE CASES:
 - If `toolConfig` hasn't loaded yet, every helper hides or falls back without crashing.
 - Tone: with `demand_avoidance` ≥ 6, all new text uses the invitational wording.
 - `habit.created_at` comes from Supabase. If it's missing (old data), "day N" shows day 1.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 9 — Second review: real-world fixes + the last unused research results
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. A second review, after Prompts 0–8 were built, found the items below. Fix only these.
+
+1. **`.env` is still tracked by git.** The `.gitignore` step was missed, and `.env` now holds the Supabase keys.
+2. **The tool config never refreshes.** New sleep logs and Mirror sessions only change the plan after a full page reload. It should refresh whenever the user returns to the dashboard.
+3. **The 35-question quiz loses all answers** if the app is closed or refreshed partway through. That is a real risk for the people this app is for. Progress should be saved and resumed.
+4. **There is no password reset.**
+5. **The energy deck asks "how's your energy?" every time** the dashboard opens, even a minute later. It should remember the answer for 2 hours.
+6. **Two research results are scored but unused.** Time management means structuring, protecting and adapting your time (Aeon et al., 2021):
+   - **Protect** (`tm_protect` ≤ 4): show a quick "protect this session" checklist before a Mirror session.
+   - **Adapt** (`tm_adapt` ≤ 4): when the plan falls apart, offer a one-tap switch to pick-one (deck) mode instead of a timeline that no longer fits.
+7. **`GuidedSession.jsx` is dead code.** It isn't imported anywhere and reads a quiz answer that no longer exists. Delete it.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
+- Supabase client: `src/lib/supabase.ts` (exports `supabase`). All table access stays in `src/lib/db.ts`.
+- localStorage access is always wrapped in try/catch.
+- CSS variables: --bg-base, --bg-elevated, --text-primary, --text-secondary, --text-muted, --border, --accent.
+
+FILE SCOPE:
+- MODIFY: `.gitignore`, `src/lib/supabase.ts`, `src/App.jsx`, `src/components/Auth.jsx`, `src/components/QuizFlow.jsx`, `src/components/home/DeckHome.jsx`, `src/lib/toolConfig.js`, `src/components/MirrorTab.jsx`
+- NEW: `src/components/SetNewPassword.jsx`, `src/components/ProtectChecklist.jsx`
+- DELETE: `src/components/GuidedSession.jsx` (first confirm `grep -rn "GuidedSession" src` only finds the file itself)
+- DO NOT CHANGE: any other file.
+
+### 1. Untrack `.env`
+
+Append to `.gitignore`:
+
+```
+# Local environment variables (keys live in Vercel, not in git)
+.env
+.env.*
+!.env.example
+```
+
+Then run `git rm --cached .env` BEFORE committing. The file stays on disk; git just stops tracking it. Make sure the commit for this prompt does NOT include the contents of `.env`.
+
+### 2. Refresh the tool config on returning to the dashboard (`src/App.jsx`, MainApp)
+
+- Change `const { config: toolConfig } = useToolConfig(profile)` to `const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)`.
+- Directly after it, add:
+
+```javascript
+  // Pick up new sleep logs / Mirror sessions whenever the dashboard is opened
+  useEffect(() => {
+    if (activeTab === 'dashboard') refreshToolConfig()
+  }, [activeTab, refreshToolConfig])
+```
+
+- Fix the stale comment above `handleQuizComplete`: change "saves them to Appwrite" to "saves them to Supabase".
+
+### 3. Save and resume quiz progress (`src/components/QuizFlow.jsx`)
+
+Directly above `export default function QuizFlow`, add:
+
+```javascript
+const PROGRESS_KEY = 'circaday.quizProgress.v1'
+
+// Returns { index, answers } from an unfinished quiz, or null
+function readProgress() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null')
+    if (!p || !Array.isArray(p.answers)) return null
+    const ids = new Set(questions.map((q) => q.id))
+    const answers = p.answers.filter((a) => a && ids.has(a.questionId))
+    const index = Math.min(Math.max(0, Number(p.index) || 0), questions.length - 1)
+    return { index, answers }
+  } catch {
+    return null
+  }
+}
+
+function writeProgress(index, answers) {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ index, answers }))
+  } catch {
+    // ignore
+  }
+}
+
+function clearProgress() {
+  try {
+    localStorage.removeItem(PROGRESS_KEY)
+  } catch {
+    // ignore
+  }
+}
+```
+
+Replace these two lines:
+
+```javascript
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [answers, setAnswers] = useState([])
+```
+
+with:
+
+```javascript
+  const [saved] = useState(readProgress)
+  const [currentIndex, setCurrentIndex] = useState(saved?.index ?? 0)
+  const [answers, setAnswers] = useState(saved?.answers ?? [])
+```
+
+(`answersRef` is initialised from `answers` on the next line and stays as it is.)
+
+Directly after the `answersRef` line, add:
+
+```javascript
+  useEffect(() => {
+    if (!finishing) writeProgress(currentIndex, answers)
+  }, [currentIndex, answers, finishing])
+```
+
+In `finish()`, directly after `setFinishing(true)`, add `clearProgress()`.
+
+Under the progress bar, when `saved?.answers?.length > 0 && currentIndex === saved.index`, show one muted line: "Picking up where you left off." Use the existing `styles.subtext` with `textAlign: 'center'`.
+
+### 4. Password reset
+
+**`src/lib/supabase.ts`**: directly ABOVE the `createClient` call, add:
+
+```typescript
+// Read before the client consumes the URL hash: true when the user arrived from a password-reset email
+export const isRecoveryLink =
+  typeof window !== 'undefined' && window.location.hash.includes('type=recovery')
+```
+
+**NEW `src/components/SetNewPassword.jsx`**:
+
+```jsx
+import { useState } from 'react'
+import { supabase } from '../lib/supabase'
+
+export default function SetNewPassword({ onDone }) {
+  const [password, setPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters')
+      return
+    }
+    setSaving(true)
+    setError('')
+    const { error: err } = await supabase.auth.updateUser({ password })
+    setSaving(false)
+    if (err) {
+      setError(err.message || "Couldn't update the password")
+      return
+    }
+    onDone()
+  }
+
+  return (
+    <div style={styles.container}>
+      <h1 style={styles.title}>Choose a new password</h1>
+      <input
+        type="password"
+        style={styles.input}
+        placeholder="New password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') save() }}
+        autoFocus
+      />
+      {error && <p style={styles.error}>{error}</p>}
+      <button style={{ ...styles.btn, opacity: saving ? 0.5 : 1 }} disabled={saving} onClick={save}>
+        {saving ? 'Saving…' : 'Save password'}
+      </button>
+    </div>
+  )
+}
+
+const styles = {
+  container: {
+    minHeight: '100vh',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '14px',
+    padding: '24px',
+    backgroundColor: 'var(--bg-base)',
+  },
+  title: { fontFamily: "'Fraunces', serif", fontSize: '24px', fontWeight: 500, color: 'var(--text-primary)', margin: 0 },
+  input: {
+    width: '100%',
+    maxWidth: '300px',
+    boxSizing: 'border-box',
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '15px',
+    padding: '12px 14px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+    color: 'var(--text-primary)',
+  },
+  error: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: '#e57373', margin: 0 },
+  btn: {
+    width: '100%',
+    maxWidth: '300px',
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '15px',
+    fontWeight: 500,
+    padding: '12px',
+    borderRadius: '10px',
+    border: 'none',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+}
+```
+
+**`src/App.jsx`** (the default `App` component):
+- Add imports: `import { supabase, isRecoveryLink } from './lib/supabase'` and `import SetNewPassword from './components/SetNewPassword'`.
+- Add state: `const [recovering, setRecovering] = useState(isRecoveryLink)`.
+- Add a backup listener next to the existing `useEffect(() => { checkSession() }, [])`:
+
+```javascript
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+```
+
+- Directly after the `if (loading) { … }` return, and before `return (<Routes>`, add:
+
+```jsx
+  if (recovering) {
+    return (
+      <SetNewPassword
+        onDone={() => {
+          setRecovering(false)
+          checkSession()
+          navigate('/')
+        }}
+      />
+    )
+  }
+```
+
+**`src/components/Auth.jsx`**:
+- Add a function inside the component:
+
+```javascript
+  async function handleForgotPassword() {
+    if (!email || !isValidEmail(email)) {
+      setValidationErrors({ email: 'Enter your email first', password: '' })
+      return
+    }
+    setError('')
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/`,
+    })
+    if (resetError) setError(resetError.message || "Couldn't send the reset email")
+    else setNotice('Check your email for a link to reset your password.')
+  }
+```
+
+- Directly after the `{notice && …}` line, add (sign-in mode only):
+
+```jsx
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+                >
+                  Forgot password?
+                </button>
+              )}
+```
+
+### 5. Energy deck remembers your answer for 2 hours (`src/components/home/DeckHome.jsx`)
+
+Above the component, add:
+
+```javascript
+const ENERGY_KEY = 'circaday.energyCheck.v1'
+const ENERGY_TTL_MS = 2 * 60 * 60 * 1000
+
+function readRecentEnergy() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ENERGY_KEY) || 'null')
+    return v && Date.now() - v.at < ENERGY_TTL_MS ? v.value : null
+  } catch {
+    return null
+  }
+}
+
+function saveEnergy(value) {
+  try {
+    localStorage.setItem(ENERGY_KEY, JSON.stringify({ value, at: Date.now() }))
+  } catch {
+    // ignore
+  }
+}
+```
+
+- Change `const [energy, setEnergy] = useState(askEnergyFirst ? null : 2)` to `const [energy, setEnergy] = useState(() => (askEnergyFirst ? readRecentEnergy() : 2))`.
+- Add `function pickEnergy(value) { saveEnergy(value); setEnergy(value) }` inside the component.
+- Replace every `onClick={() => setEnergy(lvl.id)}` with `onClick={() => pickEnergy(lvl.id)}`. There are two: the energy check screen and the energy chips.
+
+### 6. Protect and adapt helpers
+
+**`src/lib/toolConfig.js`**: in the returned object, directly after `lowerAversion: …,`, add:
+
+```javascript
+    protectChecklist: num(p.tm_protect, 10) <= 4,
+    adaptHelp: num(p.tm_adapt, 10) <= 4,
+```
+
+**NEW `src/components/ProtectChecklist.jsx`**:
+
+```jsx
+import { useState } from 'react'
+
+const ITEMS = [
+  'Phone on Do Not Disturb',
+  'Extra tabs and apps closed',
+  'Water within reach',
+]
+
+// Optional prep before a focus session. It never blocks starting.
+export default function ProtectChecklist() {
+  const [checked, setChecked] = useState([])
+
+  return (
+    <div style={styles.card}>
+      <p style={styles.title}>Protect this session</p>
+      {ITEMS.map((item) => {
+        const on = checked.includes(item)
+        return (
+          <button
+            key={item}
+            style={styles.row}
+            onClick={() => setChecked((c) => (on ? c.filter((x) => x !== item) : [...c, item]))}
+          >
+            <span style={{ ...styles.box, ...(on ? styles.boxOn : {}) }}>{on ? '✓' : ''}</span>
+            <span style={{ ...styles.label, ...(on ? styles.labelOn : {}) }}>{item}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '320px',
+    boxSizing: 'border-box',
+    padding: '12px 14px',
+    marginBottom: '16px',
+    borderRadius: '14px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  title: { fontFamily: "'Inter', sans-serif", fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 0 6px 0' },
+  row: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', background: 'none', border: 'none', padding: '6px 0', cursor: 'pointer', textAlign: 'left' },
+  box: { width: '20px', height: '20px', borderRadius: '6px', border: '1.5px solid var(--border)', color: '#fff', fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  boxOn: { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' },
+  label: { fontFamily: "'Inter', sans-serif", fontSize: '14px', color: 'var(--text-primary)' },
+  labelOn: { color: 'var(--text-muted)' },
+}
+```
+
+**`src/components/MirrorTab.jsx`**:
+- Add `import ProtectChecklist from './ProtectChecklist'`.
+- In log mode, directly ABOVE the `{/* Start button */}` comment, add `{toolConfig?.protectChecklist && <ProtectChecklist />}`.
+
+**`src/App.jsx`** (Dashboard, timeline view): directly after the Start Guided Session `<button>` (inside the same `<div>`), add:
+
+```jsx
+              {toolConfig?.adaptHelp && (
+                <button
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}
+                  onClick={() => handleLayoutChange('deck')}
+                >
+                  {tone === 'invitational' ? 'Plan stopped fitting? You could switch to pick-one mode.' : 'Plan fell apart? Switch to pick-one mode.'}
+                </button>
+              )}
+```
+
+### 7. Delete dead code
+
+Run `git rm src/components/GuidedSession.jsx` after confirming nothing imports it.
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. `git ls-files | grep -x .env` prints nothing, and `.env` still exists on disk. `git show --stat HEAD` does not list `.env` as added.
+3. Log a Mirror session, switch to another tab and back to Dash. If the peak changed, the dashboard shows it without a reload.
+4. Quiz: answer 5 questions, reload the page, and you land back on question 6 with "Picking up where you left off." Finish the quiz, then start a retake: it begins at question 1.
+5. Sign in screen: "Forgot password?" with an empty email shows "Enter your email first". With a real email it shows the check-your-email notice. The emailed link opens "Choose a new password". After saving, you land in the app and can sign in with the new password.
+6. Energy deck: pick an energy level, switch tabs and come back. It doesn't ask again. Change the saved `at` time in localStorage to 3 hours ago and reload: it asks again.
+7. With `tm_protect` 2 in Supabase, Mirror log mode shows the "Protect this session" checklist, and Start still works without ticking anything.
+8. With `tm_adapt` 2, the timeline view shows "Plan fell apart? Switch to pick-one mode", and tapping it switches the layout to Deck.
+9. `grep -rn "GuidedSession" src` returns nothing.
+
+EDGE CASES:
+- If the questions change in a future version, saved answers for removed question ids are dropped automatically.
+- A password-reset link opened in a different browser still works. Supabase signs the user in from the link, and the recovery screen appears.
+- If `onAuthStateChange` fires `PASSWORD_RECOVERY` after the first render, the listener catches it too.
 
 ===== COPY TO HERE =====
 
