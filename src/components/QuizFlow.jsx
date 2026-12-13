@@ -68,6 +68,23 @@ export default function QuizFlow({ userId, onComplete }) {
     })
   }
 
+  function handleTimePair(field, hhmm) {
+    if (!hhmm) return
+    const prev = currentAnswer?.value ?? question.defaults
+    recordAnswer({
+      questionId: question.id,
+      answerId: 'time_pair',
+      value: { ...prev, [field]: hhmm },
+    })
+  }
+
+  function confirmTimePair() {
+    if (!currentAnswer) {
+      recordAnswer({ questionId: question.id, answerId: 'time_pair', value: question.defaults })
+    }
+    advance()
+  }
+
   function handleNext() {
     // An untouched slider still counts — it's resting on its middle value.
     if (question.format === 'slider' && !currentAnswer) handleSlider(SLIDER_DEFAULT)
@@ -279,6 +296,27 @@ export default function QuizFlow({ userId, onComplete }) {
               </button>
             </div>
           )}
+
+          {/* Time pair (fall asleep / wake up) */}
+          {question.format === 'time_pair' && (
+            <div style={styles.sliderWrap}>
+              {[['bed', question.bedLabel], ['wake', question.wakeLabel]].map(([field, label]) => (
+                <div key={field} style={styles.timeRow}>
+                  <span style={styles.timeLabel}>{label}</span>
+                  <input
+                    type="time"
+                    step="900"
+                    value={(currentAnswer?.value ?? question.defaults)[field]}
+                    onChange={(e) => handleTimePair(field, e.target.value)}
+                    style={styles.timeInput}
+                  />
+                </div>
+              ))}
+              <button style={{ ...styles.nextBtn, marginTop: '24px' }} onClick={confirmTimePair}>
+                {isLast ? 'See My Profile' : 'Next →'}
+              </button>
+            </div>
+          )}
         </motion.div>
       </AnimatePresence>
     </div>
@@ -448,6 +486,29 @@ const styles = {
     fontSize: '12px',
     color: 'var(--text-secondary)',
     marginTop: '8px',
+  },
+  timeRow: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '16px',
+    marginBottom: '16px',
+    width: '100%',
+  },
+  timeLabel: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '15px',
+    color: 'var(--text-secondary)',
+  },
+  timeInput: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '18px',
+    padding: '10px 14px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+    color: 'var(--text-primary)',
+    colorScheme: 'dark',
   },
   nextBtn: {
     width: '100%',
