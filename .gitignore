@@ -28,9 +28,9 @@ Thumbs.db
 # Claude Code personal settings
 .claude/settings.local.json
 
-# Antigravity prompt files (local working notes)
-antigravity prompt.yaml
-antigravity prompts.md
+# Antigravity prompt files (local working notes) — covers prompt.yaml, prompts.md,
+# "prompts - adaptive tools.md" and any future prompt file
+antigravity prompt*
 
 # Local environment variables (keys live in Vercel, not in git)
 .env
