@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import SleepTracker from './SleepTracker'
 import FixedBlocksEditor from './FixedBlocksEditor'
 import { signOut } from '../lib/db'
+import { writeThemePref } from '../lib/theme'
 import { chronotypeKeyFromArchetypeId, chronotypeKeyFromScore } from '../lib/scoring'
 
 const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
@@ -29,7 +30,7 @@ function ScoreBar({ label, value, max = 10 }) {
   )
 }
 
-export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved, toolConfig }) {
+export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved, toolConfig, themePref, onThemePrefChange }) {
   const navigate = useNavigate()
   // The archetype id carries the current chronotype (sleep calibration can update it).
   const chronoKey =
@@ -147,6 +148,37 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onP
           </a>
         </div>
       )}
+
+      <div style={styles.card}>
+        <p style={styles.cardLabel}>Appearance</p>
+        <div style={{ display: 'flex', gap: '6px' }}>
+          {[
+            { id: 'auto', label: 'Auto' },
+            { id: 'dawn', label: 'Dawn' },
+            { id: 'dusk', label: 'Dusk' },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              onClick={() => { writeThemePref(opt.id); onThemePrefChange?.(opt.id) }}
+              style={{
+                flex: 1,
+                padding: '8px 0',
+                borderRadius: '999px',
+                border: '1px solid var(--border)',
+                fontSize: '13px',
+                cursor: 'pointer',
+                backgroundColor: themePref === opt.id ? 'var(--accent)' : 'transparent',
+                color: themePref === opt.id ? '#fff' : 'var(--text-secondary)',
+              }}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+        <p style={{ fontSize: '12px', color: 'var(--text-muted)', margin: '8px 0 0 0', lineHeight: 1.5 }}>
+          Auto switches to the darker Dusk look during your wind-down and sleep hours.
+        </p>
+      </div>
 
       {/* Retake */}
       <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>

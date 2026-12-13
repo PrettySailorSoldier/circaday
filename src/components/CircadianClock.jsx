@@ -110,24 +110,15 @@ export default function CircadianClock({ arcSchedule, currentHour, currentMinute
 
   return (
     <div style={styles.container}>
-      {/* Background glow */}
+      {/* Iridescent bubble behind the face (deep-indigo tile in Dusk, via .clock-orb in global.css) */}
       <div style={styles.glowContainer}>
-        <div style={styles.glowOuter} />
-        <div style={styles.glowInner} />
+        <div className="clock-orb" style={styles.orb} />
       </div>
 
       <svg
         viewBox="0 0 400 400"
         style={styles.svg}
       >
-        <defs>
-          <radialGradient id="clockGlow" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#8b7fd4" stopOpacity="0.08" />
-            <stop offset="70%" stopColor="#5b4fa6" stopOpacity="0.03" />
-            <stop offset="100%" stopColor="#0d0d14" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-
         {/* CLOCK ARCS (Only when session is active) */}
         {isSessionActive && arcSchedule?.map((phase, i) => {
            // Color mapping based on new requirements
@@ -163,16 +154,13 @@ export default function CircadianClock({ arcSchedule, currentHour, currentMinute
             cx={timeMarkerX}
             cy={timeMarkerY}
             r="4"
-            fill={PHASE_COLORS[currentPhase?.type] || '#fff'}
+            style={{ fill: PHASE_COLORS[currentPhase?.type] || 'var(--text-primary)' }}
             initial={{ opacity: 0, scale: 0 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ delay: 1, duration: 0.3 }}
           />
         )}
 
-
-        {/* Subtle background glow circle */}
-        <circle cx="200" cy="200" r="180" fill="url(#clockGlow)" />
 
         {/* Hour tick marks */}
         {ticks.map((tick, i) => (
@@ -182,7 +170,7 @@ export default function CircadianClock({ arcSchedule, currentHour, currentMinute
             y1={tick.y1}
             x2={tick.x2}
             y2={tick.y2}
-            stroke="#e8e8f0"
+            style={{ stroke: 'var(--text-primary)' }}
             strokeWidth={tick.hour % 6 === 0 ? 2 : 1}
             strokeOpacity={tick.hour % 6 === 0 ? 0.4 : 0.2}
             strokeLinecap="round"
@@ -198,7 +186,7 @@ export default function CircadianClock({ arcSchedule, currentHour, currentMinute
           y1="200"
           x2={handX}
           y2={handY}
-          stroke="#e8e8f0"
+          style={{ stroke: 'var(--text-primary)' }}
           strokeWidth={1.5}
           strokeLinecap="round"
           initial={{ opacity: 0 }}
@@ -207,7 +195,7 @@ export default function CircadianClock({ arcSchedule, currentHour, currentMinute
         />
 
         {/* Center dot */}
-        <circle cx="200" cy="200" r="4" fill="#e8e8f0" />
+        <circle cx="200" cy="200" r="4" style={{ fill: 'var(--text-primary)' }} />
       </svg>
 
       {/* Center content overlay */}
@@ -250,21 +238,13 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center'
   },
-  glowOuter: {
-    position: 'absolute',
-    width: '320px',
-    height: '320px',
+  orb: {
+    width: '100%',
+    height: '100%',
     borderRadius: '50%',
-    background: 'radial-gradient(circle, rgba(91, 79, 166, 0.15) 0%, rgba(91, 79, 166, 0.05) 40%, transparent 70%)',
-    filter: 'blur(30px)'
-  },
-  glowInner: {
-    position: 'absolute',
-    width: '200px',
-    height: '200px',
-    borderRadius: '50%',
-    background: 'radial-gradient(circle, rgba(139, 127, 212, 0.1) 0%, transparent 60%)',
-    filter: 'blur(20px)'
+    backgroundColor: 'var(--bg-surface)', // picks up the global glass treatment + rainbow rim
+    backgroundImage: 'radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95) 0%, transparent 32%), radial-gradient(circle at 30% 35%, #bfe6fb 0%, transparent 38%), radial-gradient(circle at 70% 72%, #c9b8ff 0%, transparent 42%), radial-gradient(circle at 60% 40%, #f9c6e4 0%, transparent 46%), radial-gradient(circle, rgba(255,255,255,0.65) 0%, rgba(255,255,255,0.25) 70%)',
+    boxShadow: '0 30px 60px -24px rgba(76,70,140,0.45), inset 0 0 0 1.5px rgba(255,255,255,0.8)',
   },
   svg: {
     width: '100%',
@@ -294,7 +274,7 @@ const styles = {
     fontWeight: '500',
     letterSpacing: '0.12em',
     textTransform: 'uppercase',
-    color: 'var(--text-muted)',
+    color: 'var(--text-secondary)',
     marginTop: '4px'
   }
 }

@@ -398,6 +398,7 @@ const styles = {
     height: '20px',
     borderRadius: '50%',
     backgroundColor: '#fff',
+    boxShadow: '0 1px 3px rgba(76, 70, 140, 0.35)',
     position: 'absolute',
     top: '2px'
   },

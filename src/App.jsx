@@ -23,6 +23,7 @@ import { useToolConfig } from './hooks/useToolConfig'
 import { supabase, isRecoveryLink } from './lib/supabase'
 import SetNewPassword from './components/SetNewPassword'
 import AuroraBackdrop from './components/AuroraBackdrop'
+import { readThemePref, resolveTheme, applyTheme } from './lib/theme'
 import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'
 import { rotatedSurface } from './lib/focusModes'
 import StartHelper from './components/home/StartHelper'
@@ -169,6 +170,11 @@ function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const { archetype, profile, loading, reload } = useArchetype()
   const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)
+  const [themePref, setThemePref] = useState(readThemePref)
+  const themePhase = useCurrentPhase(toolConfig?.schedule)
+  useEffect(() => {
+    applyTheme(resolveTheme(themePref, themePhase))
+  }, [themePref, themePhase])
   // Sensory-sensitive users: calmer glass + no ambient motion (read by global.css)
   useEffect(() => {
     const low = toolConfig?.sensory === 'low_stim'
@@ -277,6 +283,8 @@ function MainApp() {
               onChronotypeUpdate={handleChronotypeUpdate}
               onProfileSaved={reload}
               toolConfig={toolConfig}
+              themePref={themePref}
+              onThemePrefChange={setThemePref}
             />
           )}
         </div>
