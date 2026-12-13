@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { getProfile, updateProfile, getCurrentUser } from './lib/db'
 import { modifierFromArchetypeId } from './lib/scoring'
@@ -107,7 +107,7 @@ function getTimeOfDay() {
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
-  const { archetype, profile, loading } = useArchetype()
+  const { archetype, profile, loading, reload } = useArchetype()
   const { config: toolConfig } = useToolConfig(profile)
   
   // Session State Lifted
@@ -154,6 +154,7 @@ function MainApp() {
     if (Object.keys(updates).length === 0) return
     const { error } = await updateProfile(profile.$id, updates)
     if (error) console.error('Failed to update chronotype:', error)
+    else reload()
   }
 
   if (loading) {
@@ -165,47 +166,50 @@ function MainApp() {
   }
 
   return (
-    <div style={styles.appContainer}>
-      <AnimatePresence>
-        {showMomentum && (
-          <MomentumTool 
-            onClose={() => setShowMomentum(false)} 
-            onStartWorkSession={handleMomentumVictory}
-          />
-        )}
-      </AnimatePresence>
+    <MotionConfig reducedMotion={toolConfig?.sensory === 'low_stim' ? 'always' : 'user'}>
+      <div style={styles.appContainer}>
+        <AnimatePresence>
+          {showMomentum && (
+            <MomentumTool 
+              onClose={() => setShowMomentum(false)} 
+              onStartWorkSession={handleMomentumVictory}
+            />
+          )}
+        </AnimatePresence>
 
-      <div style={styles.mainContent}>
-        {activeTab === 'dashboard' && (
-          <Dashboard 
-            archetype={archetype} 
-            profile={profile} 
-            toolConfig={toolConfig}
-            isSessionActive={isSessionActive}
-            onStartSession={handleStartSession}
-            onEndSession={handleEndSession}
-            onOpenMomentum={() => setShowMomentum(true)}
-          />
-        )}
-        {activeTab === 'mirror' && (
-          <MirrorTab 
-            initialActiveSession={workSessionTrigger} 
-            onClearTrigger={() => setWorkSessionTrigger(null)} 
-          />
-        )}
-        {activeTab === 'plan' && <PlanTab />}
-        {activeTab === 'habits' && <HabitsTab />}
-        {activeTab === 'systems' && <SystemsTab />}
-        {activeTab === 'profile' && (
-          <ProfileTab
-            archetype={archetype}
-            profile={profile}
-            onChronotypeUpdate={handleChronotypeUpdate}
-          />
-        )}
+        <div style={styles.mainContent}>
+          {activeTab === 'dashboard' && (
+            <Dashboard 
+              archetype={archetype} 
+              profile={profile} 
+              toolConfig={toolConfig}
+              isSessionActive={isSessionActive}
+              onStartSession={handleStartSession}
+              onEndSession={handleEndSession}
+              onOpenMomentum={() => setShowMomentum(true)}
+            />
+          )}
+          {activeTab === 'mirror' && (
+            <MirrorTab 
+              initialActiveSession={workSessionTrigger} 
+              onClearTrigger={() => setWorkSessionTrigger(null)} 
+            />
+          )}
+          {activeTab === 'plan' && <PlanTab />}
+          {activeTab === 'habits' && <HabitsTab />}
+          {activeTab === 'systems' && <SystemsTab />}
+          {activeTab === 'profile' && (
+            <ProfileTab
+              archetype={archetype}
+              profile={profile}
+              onChronotypeUpdate={handleChronotypeUpdate}
+              onProfileSaved={reload}
+            />
+          )}
+        </div>
+        <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
-      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
-    </div>
+    </MotionConfig>
   )
 }
 

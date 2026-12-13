@@ -15,6 +15,12 @@ export default function SystemsTab() {
   const [showAddForm, setShowAddForm] = useState(false)
   const [newRuleText, setNewRuleText] = useState('')
   const [newCategory, setNewCategory] = useState('general')
+  const [ruleMode, setRuleMode] = useState('plain') // 'plain' | 'ifthen'
+  const [anchorText, setAnchorText] = useState('')
+  const [actionText, setActionText] = useState('')
+  const draftText = ruleMode === 'ifthen'
+    ? (anchorText.trim() && actionText.trim() ? `After ${anchorText.trim()}, I will ${actionText.trim()}.` : '')
+    : newRuleText.trim()
   const [loading, setLoading] = useState(true)
   const [activeFilter, setActiveFilter] = useState('all')
 
@@ -32,16 +38,18 @@ export default function SystemsTab() {
   }
 
   async function handleAddSystem() {
-    if (!newRuleText.trim()) return
+    if (!draftText) return
 
     const { data: { user } } = await getCurrentUser()
     if (!user) return
 
-    const { data } = await createSystem(user.id, newRuleText.trim(), newCategory)
+    const { data } = await createSystem(user.id, draftText, newCategory)
 
     if (data) {
       setSystems([...systems, data])
       setNewRuleText('')
+      setAnchorText('')
+      setActionText('')
       setNewCategory('general')
       setShowAddForm(false)
     }
@@ -135,13 +143,47 @@ export default function SystemsTab() {
             animate={{ opacity: 1, height: 'auto' }}
             exit={{ opacity: 0, height: 0 }}
           >
-            <textarea
-              placeholder="Write your operating rule..."
-              value={newRuleText}
-              onChange={(e) => setNewRuleText(e.target.value)}
-              style={styles.ruleInput}
-              rows={2}
-            />
+            <div style={styles.categoryPicker}>
+              {[{ id: 'plain', label: 'Plain rule' }, { id: 'ifthen', label: 'If-then plan' }].map((m) => (
+                <button
+                  key={m.id}
+                  style={{
+                    ...styles.categoryOption,
+                    backgroundColor: ruleMode === m.id ? 'var(--accent)' : 'var(--bg-elevated)',
+                    color: ruleMode === m.id ? '#fff' : 'var(--text-secondary)'
+                  }}
+                  onClick={() => setRuleMode(m.id)}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {ruleMode === 'plain' ? (
+              <textarea
+                placeholder="Write your operating rule..."
+                value={newRuleText}
+                onChange={(e) => setNewRuleText(e.target.value)}
+                style={styles.ruleInput}
+                rows={2}
+              />
+            ) : (
+              <>
+                <input
+                  placeholder="After… (e.g. I pour my morning coffee)"
+                  value={anchorText}
+                  onChange={(e) => setAnchorText(e.target.value)}
+                  style={styles.ruleInput}
+                />
+                <input
+                  placeholder="I will… (e.g. open my task list)"
+                  value={actionText}
+                  onChange={(e) => setActionText(e.target.value)}
+                  style={styles.ruleInput}
+                />
+                {draftText && <p style={{ fontSize: '13px', color: 'var(--text-secondary)', margin: 0 }}>{draftText}</p>}
+              </>
+            )}
 
             <div style={styles.categoryPicker}>
               {CATEGORIES.map(cat => (
@@ -169,7 +211,7 @@ export default function SystemsTab() {
               <button
                 style={styles.confirmButton}
                 onClick={handleAddSystem}
-                disabled={!newRuleText.trim()}
+                disabled={!draftText}
               >
                 Create Rule
               </button>

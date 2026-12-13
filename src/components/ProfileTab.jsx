@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import SleepTracker from './SleepTracker'
+import FixedBlocksEditor from './FixedBlocksEditor'
 import { chronotypeKeyFromArchetypeId, chronotypeKeyFromScore } from '../lib/scoring'
 
 const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
@@ -27,7 +28,7 @@ function ScoreBar({ label, value, max = 10 }) {
   )
 }
 
-export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
+export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved }) {
   const navigate = useNavigate()
   // The archetype id carries the current chronotype (sleep calibration can update it).
   const chronoKey =
@@ -105,6 +106,9 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
           </p>
         </div>
       )}
+
+      {/* Fixed commitments */}
+      <FixedBlocksEditor profile={profile} onSaved={onProfileSaved} />
 
       {/* Sleep calibration — compares against the chronotype, not the full archetype id */}
       <SleepTracker
