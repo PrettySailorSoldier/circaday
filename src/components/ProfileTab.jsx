@@ -1,5 +1,10 @@
 import { motion } from 'framer-motion'
+import { useNavigate } from 'react-router-dom'
 import SleepTracker from './SleepTracker'
+import { chronotypeKeyFromArchetypeId, chronotypeKeyFromScore } from '../lib/scoring'
+
+const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
+const hasValue = (v) => v !== undefined && v !== null
 
 const CHRONOTYPE_LABEL = { lion: '🦁 Lion', bear: '🐻 Bear', wolf: '🐺 Wolf', dolphin: '🐬 Dolphin' }
 
@@ -23,10 +28,16 @@ function ScoreBar({ label, value, max = 10 }) {
 }
 
 export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
-  const chronoKey = profile?.chronotype_key ?? null
+  const navigate = useNavigate()
+  // The archetype id carries the current chronotype (sleep calibration can update it).
+  const chronoKey =
+    chronotypeKeyFromArchetypeId(profile?.archetype_id) ??
+    chronotypeKeyFromScore(profile?.chronotype_score)
   const productivityStyle = profile?.productivity_style
   const procrastinationType = profile?.procrastination_type
   const habitTendency = profile?.habit_tendency
+  const hasBars = [profile?.initiation_difficulty, profile?.hyperfocus_tendency, profile?.sensory_sensitivity].some(hasValue)
+  const hasDimensions = hasBars || productivityStyle || procrastinationType || habitTendency
 
   return (
     <div style={styles.container}>
@@ -40,10 +51,13 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
       {chronoKey && (
         <div style={styles.card}>
           <p style={styles.cardLabel}>Chronotype</p>
-          <div style={styles.chronotypeBadge}>
-            {CHRONOTYPE_LABEL[chronoKey] ?? chronoKey}
+          <div style={styles.chronotypeRow}>
+            <span style={styles.chronotypeBadge}>{CHRONOTYPE_LABEL[chronoKey] ?? chronoKey}</span>
+            {hasValue(profile?.chronotype_score) && (
+              <span style={styles.chronoScore}>{profile.chronotype_score}<span style={styles.chronoScoreMax}>/100</span></span>
+            )}
           </div>
-          {profile?.chronotype_score !== undefined && (
+          {hasValue(profile?.chronotype_score) && (
             <div style={styles.chronoBar}>
               <span style={styles.chronoEdge}>Early bird</span>
               <div style={styles.chronoTrack}>
@@ -65,15 +79,15 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
         <div style={styles.card}>
           <p style={styles.cardLabel}>Your Traits</p>
           <div style={styles.pillRow}>
-            {productivityStyle && <span style={styles.pill}>{productivityStyle}</span>}
-            {procrastinationType && <span style={styles.pill}>{procrastinationType.replace('_', ' ')}</span>}
-            {habitTendency && <span style={styles.pill}>{habitTendency}</span>}
+            {productivityStyle && <span style={styles.pill}>{humanize(productivityStyle)}</span>}
+            {procrastinationType && <span style={styles.pill}>{humanize(procrastinationType)}</span>}
+            {habitTendency && <span style={styles.pill}>{humanize(habitTendency)}</span>}
           </div>
         </div>
       )}
 
       {/* Scored bars */}
-      {(profile?.initiation_difficulty || profile?.hyperfocus_tendency || profile?.sensory_sensitivity) && (
+      {hasBars && (
         <div style={styles.card}>
           <p style={styles.cardLabel}>Focus Profile</p>
           <ScoreBar label="Initiation difficulty" value={profile.initiation_difficulty} />
@@ -82,15 +96,25 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
         </div>
       )}
 
-      {/* Sleep calibration */}
+      {/* Profiles from the original 5-question quiz have no dimensions yet */}
+      {!hasDimensions && (
+        <div style={styles.card}>
+          <p style={styles.cardLabel}>Your Dimensions</p>
+          <p style={styles.emptyText}>
+            Take the full assessment to see how you start tasks, focus and build habits. It takes about five minutes.
+          </p>
+        </div>
+      )}
+
+      {/* Sleep calibration — compares against the chronotype, not the full archetype id */}
       <SleepTracker
-        currentArchetypeId={profile?.archetype_id}
+        currentArchetypeId={chronoKey}
         onChronotypeUpdate={onChronotypeUpdate}
       />
 
       {/* Retake */}
-      <button style={styles.retakeBtn} onClick={() => window.location.href = '/quiz'}>
-        Retake Assessment
+      <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>
+        {hasDimensions ? 'Retake Assessment' : 'Take the Full Assessment'}
       </button>
     </div>
   )
@@ -137,11 +161,34 @@ const styles = {
     color: 'var(--text-secondary)',
     margin: '0 0 12px 0',
   },
+  chronotypeRow: {
+    display: 'flex',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+    marginBottom: '12px',
+  },
   chronotypeBadge: {
     fontFamily: "'Fraunces', serif",
     fontSize: '22px',
     color: 'var(--text-primary)',
-    marginBottom: '12px',
+  },
+  chronoScore: {
+    fontFamily: "'Fraunces', serif",
+    fontSize: '20px',
+    color: 'var(--accent)',
+  },
+  chronoScoreMax: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    marginLeft: '2px',
+  },
+  emptyText: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '14px',
+    color: 'var(--text-secondary)',
+    lineHeight: 1.5,
+    margin: 0,
   },
   chronoBar: {
     display: 'flex',

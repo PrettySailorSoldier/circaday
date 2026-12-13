@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import { account } from './lib/appwrite'
-import { getProfile, updateProfile, updateProfileDimensions } from './lib/db'
+import { getProfile, updateProfile } from './lib/db'
+import { modifierFromArchetypeId } from './lib/scoring'
 import Auth from './components/Auth'
 import QuizFlow from './components/QuizFlow'
 import ProfileReveal from './components/ProfileReveal'
@@ -109,9 +110,11 @@ function MainApp() {
   }
 
   async function handleChronotypeUpdate(newChronotype) {
-    if (!profile?.$id) return
+    if (!profile?.$id || !newChronotype) return
+    // Keep the archetype's modifier, swap only the chronotype half.
+    const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
     try {
-      await updateProfile(profile.$id, { archetype_id: newChronotype })
+      await updateProfile(profile.$id, { archetype_id: `${modifier}_${newChronotype}` })
     } catch (e) {
       console.error('Failed to update chronotype:', e)
     }
@@ -175,6 +178,7 @@ export default function App() {
   const [loading, setLoading] = useState(true)
   const [quizArchetype, setQuizArchetype] = useState(null)
   const [quizScores, setQuizScores] = useState(null)
+  const [savedProfile, setSavedProfile] = useState(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -200,20 +204,11 @@ export default function App() {
     setLoading(false)
   }
 
-  async function handleQuizComplete(scores, rawAnswers) {
+  // QuizFlow scores the answers and saves them to Appwrite before calling this.
+  function handleQuizComplete(archetype, scores, savedProfile) {
     setQuizScores(scores)
-    try {
-      // Save dimensional scores to Appwrite
-      if (session?.user?.id) {
-        await updateProfileDimensions(session.user.id, scores)
-      }
-    } catch (e) {
-      console.error('Failed to save dimensional scores:', e)
-    }
-    // Resolve the archetype object for ProfileReveal via the existing archetypes lookup
-    const { archetypes } = await import('./data/archetypes')
-    const resolved = archetypes[scores.archetype_id] ?? { name: scores.archetype_id, tagline: '', description: '' }
-    setQuizArchetype(resolved)
+    setQuizArchetype(archetype)
+    setSavedProfile(savedProfile)
     navigate('/reveal')
   }
 
@@ -244,7 +239,7 @@ export default function App() {
           archetype={quizArchetype}
           scores={quizScores}
           onContinue={() => {
-            setProfile({ archetype_id: quizArchetype.id ?? quizScores?.archetype_id })
+            setProfile(savedProfile ?? { archetype_id: quizScores?.archetype_id ?? quizArchetype.id })
             navigate('/')
           }}
         />

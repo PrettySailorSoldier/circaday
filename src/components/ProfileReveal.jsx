@@ -32,14 +32,45 @@ const STRUCTURE_DESC = {
   fluid: 'You work best when you can follow your energy. Circaday will offer anchors, not schedules.',
 }
 
+// Quick-reference row per chronotype (Section A) plus fuller strategies (Section F).
+// Caffeine has a ~5–6 hour half-life, so cutoffs sit roughly 8 hours before a typical bedtime.
 const CHRONOTYPE_STRATEGIES = {
-  lion: { light: 'Get bright light immediately on waking. Avoid screens after 9 PM.', caffeine: 'Caffeine cutoff: 1 PM.', nap: 'If napping, keep it before 1 PM and under 20 minutes.' },
-  bear: { light: 'Morning light within 30 minutes of waking helps regulate your cycle.', caffeine: 'Caffeine cutoff: 2–3 PM.', nap: 'Nap window: 1–3 PM, 20 minutes max.' },
-  wolf: { light: 'Light therapy in the morning can help shift your rhythm earlier if needed.', caffeine: 'Caffeine cutoff: 4–5 PM.', nap: 'Nap window: 2–4 PM if needed.' },
-  dolphin: { light: 'Consistent morning light is especially important for your irregular rhythm.', caffeine: 'Keep caffeine to morning only — your sleep is already fragile.', nap: 'Short naps (10 min) before 3 PM only if desperately needed.' },
+  lion: {
+    row: { light: 'Bright light right after waking', melatonin: 'Rarely needed', nap: 'Before 1 PM, ≤20 min' },
+    lightTherapy: 'Get outdoor light within 30 minutes of waking, and dim screens and overhead lights after about 8 PM so your evening doesn\'t end too early.',
+    caffeine: 'Caffeine cutoff around noon to 1 PM.',
+    nap: 'If you nap, keep it short (20 min) and before about 1 PM.',
+  },
+  bear: {
+    row: { light: 'Morning light within an hour of waking', melatonin: 'Usually unnecessary', nap: '1–3 PM, ≤20 min' },
+    lightTherapy: 'Morning outdoor light anchors your cycle to the sun. A short walk before work does more than most supplements.',
+    caffeine: 'Caffeine cutoff around 2 PM.',
+    nap: 'Your natural afternoon dip lands around 1–3 PM — a 20-minute nap there is ideal if you need one.',
+  },
+  wolf: {
+    row: { light: 'Bright light soon after waking; dim evenings', melatonin: 'Low dose, early evening (ask a clinician)', nap: 'Before 3 PM, or skip' },
+    lightTherapy: 'If your schedule demands earlier hours, bright light (outdoors or a 10,000-lux lamp) soon after waking plus dim light for 2–3 hours before bed can shift your rhythm earlier.',
+    caffeine: 'Caffeine cutoff around 3–4 PM.',
+    nap: 'Naps late in the day push your sleep even later — keep them before 3 PM, or skip them.',
+  },
+  dolphin: {
+    row: { light: 'Same-time light every morning', melatonin: 'Talk to a clinician first', nap: 'Usually skip' },
+    lightTherapy: 'Consistency matters more than timing for you: get light at the same time every morning, even after a rough night.',
+    caffeine: 'Keep caffeine to the morning — before about noon.',
+    nap: 'Naps tend to eat into the sleep pressure you need at night. Rest without sleeping if you can.',
+  },
 }
 
 const CHRONOTYPE_LABEL = { lion: '🦁 Lion', bear: '🐻 Bear', wolf: '🐺 Wolf', dolphin: '🐬 Dolphin' }
+
+const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
+
+function describeJetlag(minutes) {
+  if (!minutes) return 'Your schedule and your biology are pretty well aligned.'
+  const hours = minutes / 60
+  const amount = hours === 1 ? 'about an hour' : `about ${Number.isInteger(hours) ? hours : hours.toFixed(1)} hours`
+  return `Your schedule runs ${amount} ahead of your biology. That gap is information, not a failing — it tells you where friction comes from.`
+}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -146,7 +177,6 @@ function DimensionalBreakdown({ archetype, scores, onContinue }) {
   const s = scores || {}
   const chronoKey = s.chronotype_key ?? 'bear'
   const strategy = CHRONOTYPE_STRATEGIES[chronoKey] ?? CHRONOTYPE_STRATEGIES.bear
-  const jetlagHours = s.social_jetlag ? (s.social_jetlag / 60).toFixed(1) : null
 
   return (
     <motion.div
@@ -176,20 +206,25 @@ function DimensionalBreakdown({ archetype, scores, onContinue }) {
               </div>
             </div>
           )}
-          {jetlagHours && Number(jetlagHours) > 0 && (
-            <p style={styles.insightText}>Your schedule runs about {jetlagHours} hours {jetlagHours > 0 ? 'ahead of' : 'behind'} your biology.</p>
-          )}
-          <div style={styles.strategyGrid}>
-            <p style={styles.strategyItem}>💡 {strategy.light}</p>
-            <p style={styles.strategyItem}>☕ {strategy.caffeine}</p>
-            <p style={styles.strategyItem}>😴 {strategy.nap}</p>
+          <p style={styles.insightText}>{describeJetlag(s.social_jetlag)}</p>
+          <div style={styles.strategyTable}>
+            {[
+              ['💡 Light', strategy.row.light],
+              ['🌙 Melatonin', strategy.row.melatonin],
+              ['😴 Napping', strategy.row.nap],
+            ].map(([label, value]) => (
+              <div key={label} style={styles.strategyCell}>
+                <span style={styles.strategyCellLabel}>{label}</span>
+                <span style={styles.strategyCellValue}>{value}</span>
+              </div>
+            ))}
           </div>
         </SectionCard>
 
         {/* B — HOW YOU WORK BEST */}
         {s.productivity_style && (
           <SectionCard title="B — How You Work Best">
-            <span style={styles.pill}>{s.productivity_style}</span>
+            <span style={styles.pill}>{humanize(s.productivity_style)}</span>
             <p style={styles.bodyText}>{PRODUCTIVITY_DESC[s.productivity_style] ?? ''}</p>
           </SectionCard>
         )}
@@ -197,8 +232,14 @@ function DimensionalBreakdown({ archetype, scores, onContinue }) {
         {/* C — PROCRASTINATION PATTERN */}
         {s.procrastination_type && (
           <SectionCard title="C — Your Procrastination Pattern">
-            <span style={styles.pill}>{s.procrastination_type.replace('_', ' ')}</span>
+            <span style={styles.pill}>{humanize(s.procrastination_type)}</span>
             <p style={styles.bodyText}>{PROCRASTINATION_DESC[s.procrastination_type] ?? ''}</p>
+            {s.procrastination_colabels?.length > 0 && (
+              <p style={styles.insightText}>
+                You also show some of the {s.procrastination_colabels.map(humanize).join(' and ')} pattern
+                {s.procrastination_colabels.length > 1 ? 's' : ''} — most people are a blend.
+              </p>
+            )}
             {s.demand_avoidance >= 6 && (
               <div style={styles.noteBox}>
                 <p style={styles.noteText}>You also show signs of demand avoidance — the more something feels mandatory, the harder it becomes, even if you want to do it. Framing tasks as choices rather than obligations helps.</p>
@@ -210,7 +251,7 @@ function DimensionalBreakdown({ archetype, scores, onContinue }) {
         {/* D — HABIT TENDENCY */}
         {s.habit_tendency && (
           <SectionCard title="D — How You Build Habits">
-            <span style={styles.pill}>{s.habit_tendency}</span>
+            <span style={styles.pill}>{humanize(s.habit_tendency)}</span>
             <p style={styles.bodyText}>{HABIT_DESC[s.habit_tendency] ?? ''}</p>
           </SectionCard>
         )}
@@ -234,10 +275,19 @@ function DimensionalBreakdown({ archetype, scores, onContinue }) {
         {/* F — SCHEDULE PREFERENCE */}
         {s.structure_preference && (
           <SectionCard title="F — What This Means For Your Schedule">
-            <span style={styles.pill}>{s.structure_preference}</span>
+            <span style={styles.pill}>{humanize(s.structure_preference)}</span>
             <p style={styles.bodyText}>{STRUCTURE_DESC[s.structure_preference] ?? ''}</p>
+            <p style={{ ...styles.sectionTitle, margin: '20px 0 8px 0' }}>For your {CHRONOTYPE_LABEL[chronoKey].split(' ')[1]} rhythm</p>
+            <div style={styles.strategyGrid}>
+              <p style={styles.strategyItem}>💡 {strategy.lightTherapy}</p>
+              <p style={styles.strategyItem}>☕ {strategy.caffeine}</p>
+              <p style={styles.strategyItem}>😴 {strategy.nap}</p>
+            </div>
+            <p style={styles.disclaimer}>General guidance, not medical advice — check with a clinician before starting melatonin or light therapy.</p>
           </SectionCard>
         )}
+
+        <p style={styles.frameNote}>This is how you're wired, not what's wrong with you.</p>
 
         <button style={styles.enterBtn} onClick={onContinue}>
           Enter Circaday →
@@ -376,6 +426,46 @@ const styles = {
     display: 'flex',
     flexDirection: 'column',
     gap: '6px',
+  },
+  strategyTable: {
+    marginTop: '16px',
+    display: 'grid',
+    gridTemplateColumns: 'repeat(3, 1fr)',
+    gap: '8px',
+  },
+  strategyCell: {
+    backgroundColor: 'rgba(99, 102, 241, 0.06)',
+    borderRadius: '10px',
+    padding: '10px',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '4px',
+  },
+  strategyCellLabel: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+  },
+  strategyCellValue: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '12px',
+    color: 'var(--text-primary)',
+    lineHeight: 1.35,
+  },
+  disclaimer: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    lineHeight: 1.4,
+    margin: '12px 0 0 0',
+  },
+  frameNote: {
+    fontFamily: "'Fraunces', serif",
+    fontSize: '16px',
+    fontStyle: 'italic',
+    color: 'var(--text-secondary)',
+    textAlign: 'center',
+    margin: '8px 0 0 0',
   },
   strategyItem: {
     fontFamily: "'Inter', sans-serif",

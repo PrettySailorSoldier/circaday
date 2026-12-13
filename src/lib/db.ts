@@ -171,23 +171,53 @@ export async function updateProfile(userId, updates) {
   }
 }
 
-export async function updateProfileDimensions(userId: string, scores: Record<string, unknown>) {
-  const fields = [
-    'chronotype_score', 'productivity_style', 'procrastination_type',
-    'habit_tendency', 'social_jetlag', 'demand_avoidance',
-    'initiation_difficulty', 'hyperfocus_tendency', 'sensory_sensitivity',
-    'structure_preference', 'archetype_id',
-  ]
-  const payload: Record<string, unknown> = {}
-  for (const key of fields) {
-    if (scores[key] !== undefined) payload[key] = scores[key]
-  }
+const DIMENSION_FIELDS = [
+  'chronotype_score', 'productivity_style', 'procrastination_type',
+  'habit_tendency', 'social_jetlag', 'demand_avoidance',
+  'initiation_difficulty', 'hyperfocus_tendency', 'sensory_sensitivity',
+  'structure_preference',
+]
+
+// Update the profile document, creating it first if this user has none yet.
+async function upsertProfile(userId: string, payload: Record<string, unknown>) {
   try {
-    const data = await databases.updateDocument(DB, COL.profiles, userId, payload)
+    return await databases.updateDocument(DB, COL.profiles, userId, payload)
+  } catch (error) {
+    if (error?.code !== 404) throw error
+    return await databases.createDocument(DB, COL.profiles, userId, payload)
+  }
+}
+
+/**
+ * Saves the assessment result: archetype, raw answers and all dimensional scores.
+ * Works for new users (creates the profile) and retakes (updates it).
+ * If the dimensional attributes have not been added to the collection yet, it
+ * still saves archetype_id + quiz_answers so the user can get into the app.
+ */
+export async function updateProfileDimensions(userId: string, scores: Record<string, unknown>, quizAnswers?: unknown) {
+  const base: Record<string, unknown> = {}
+  if (scores.archetype_id !== undefined) base.archetype_id = scores.archetype_id
+  if (quizAnswers !== undefined) {
+    base.quiz_answers = typeof quizAnswers === 'string' ? quizAnswers : JSON.stringify(quizAnswers)
+  }
+
+  const payload: Record<string, unknown> = { ...base }
+  for (const key of DIMENSION_FIELDS) {
+    if (scores[key] !== undefined && scores[key] !== null) payload[key] = scores[key]
+  }
+
+  try {
+    const data = await upsertProfile(userId, payload)
     return { data, error: null }
   } catch (error) {
-    console.error('Error updating profile dimensions:', error)
-    return { data: null, error }
+    console.error('Error saving profile dimensions:', error)
+    try {
+      const data = await upsertProfile(userId, base)
+      return { data, error }
+    } catch (fallbackError) {
+      console.error('Error saving base profile:', fallbackError)
+      return { data: null, error: fallbackError }
+    }
   }
 }
 

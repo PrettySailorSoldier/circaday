@@ -1,16 +1,29 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { questions, totalQuestions } from '../data/questions'
 import { scoreQuiz } from '../lib/scoring'
+import { updateProfileDimensions } from '../lib/db'
+import { archetypes, calculateArchetype } from '../data/archetypes'
+
+const SLIDER_DEFAULT = 3
+
+function upsertAnswer(list, payload) {
+  const i = list.findIndex((a) => a.questionId === payload.questionId)
+  if (i < 0) return [...list, payload]
+  const updated = [...list]
+  updated[i] = payload
+  return updated
+}
 
 export default function QuizFlow({ userId, onComplete }) {
   const [currentIndex, setCurrentIndex] = useState(0)
   const [answers, setAnswers] = useState([])
   const [direction, setDirection] = useState(1) // 1 = forward, -1 = back
   const [pendingSelect, setPendingSelect] = useState(null) // for auto-advance delay
+  const [finishing, setFinishing] = useState(false)
+  const answersRef = useRef(answers)
 
   const question = questions[currentIndex]
-  const progress = (currentIndex / totalQuestions) * 100
   const currentAnswer = answers.find((a) => a.questionId === question.id)
 
   // Auto-advance single_select after 300ms
@@ -24,27 +37,19 @@ export default function QuizFlow({ userId, onComplete }) {
   }, [pendingSelect])
 
   function recordAnswer(payload) {
-    setAnswers((prev) => {
-      const existing = prev.findIndex((a) => a.questionId === payload.questionId)
-      if (existing >= 0) {
-        const updated = [...prev]
-        updated[existing] = payload
-        return updated
-      }
-      return [...prev, payload]
-    })
+    answersRef.current = upsertAnswer(answersRef.current, payload)
+    setAnswers(answersRef.current)
   }
 
   function handleSelect(option) {
+    if (pendingSelect !== null || finishing) return
     recordAnswer({
       questionId: question.id,
       answerId: option.id,
       value: option.value ?? option.social_jetlag ?? option.id,
       social_jetlag: option.social_jetlag,
     })
-    if (question.format === 'single_select') {
-      setPendingSelect(option.id)
-    }
+    setPendingSelect(option.id)
   }
 
   function handleSlider(val) {
@@ -63,6 +68,12 @@ export default function QuizFlow({ userId, onComplete }) {
     })
   }
 
+  function handleNext() {
+    // An untouched slider still counts — it's resting on its middle value.
+    if (question.format === 'slider' && !currentAnswer) handleSlider(SLIDER_DEFAULT)
+    advance()
+  }
+
   function advance() {
     if (currentIndex < totalQuestions - 1) {
       setDirection(1)
@@ -73,19 +84,53 @@ export default function QuizFlow({ userId, onComplete }) {
   }
 
   function goBack() {
-    if (currentIndex > 0) {
+    if (currentIndex > 0 && !finishing) {
+      setPendingSelect(null)
       setDirection(-1)
       setCurrentIndex((i) => i - 1)
     }
   }
 
-  function finish() {
-    const scored = scoreQuiz(answers)
-    onComplete(scored, answers)
+  async function finish() {
+    if (finishing) return
+    setFinishing(true)
+    const finalAnswers = answersRef.current
+    const scores = scoreQuiz(finalAnswers)
+    const archetype =
+      archetypes[scores.archetype_id] ??
+      calculateArchetype(scores.legacyAnswers) ??
+      { id: scores.archetype_id, name: scores.archetype_id, tagline: '', description: '' }
+
+    let savedProfile = null
+    try {
+      if (userId) {
+        const { data } = await updateProfileDimensions(userId, scores, finalAnswers)
+        savedProfile = data
+      }
+    } catch (e) {
+      console.error('Failed to save assessment:', e)
+    }
+
+    onComplete(archetype, scores, savedProfile)
   }
 
   const canProceed = !!currentAnswer
   const isLast = currentIndex === totalQuestions - 1
+
+  if (finishing) {
+    return (
+      <div style={{ ...styles.container, alignItems: 'center', justifyContent: 'center' }}>
+        <motion.p
+          style={styles.subtext}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: [0.4, 1, 0.4] }}
+          transition={{ duration: 2, repeat: Infinity }}
+        >
+          Putting your profile together…
+        </motion.p>
+      </div>
+    )
+  }
 
   const variants = {
     enter: (dir) => ({ x: dir > 0 ? 60 : -60, opacity: 0 }),
@@ -95,21 +140,32 @@ export default function QuizFlow({ userId, onComplete }) {
 
   return (
     <div style={styles.container}>
-      {/* Progress bar */}
+      {/* Segmented progress — one segment per question */}
       <div style={styles.progressTrack}>
-        <motion.div
-          style={styles.progressFill}
-          animate={{ width: `${progress}%` }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
-        />
+        {questions.map((q, i) => (
+          <motion.div
+            key={q.id}
+            style={styles.progressSegment}
+            animate={{
+              backgroundColor: i <= currentIndex ? 'var(--accent)' : 'var(--border)',
+              opacity: i === currentIndex ? 1 : i < currentIndex ? 0.75 : 1,
+            }}
+            transition={{ duration: 0.3 }}
+          />
+        ))}
       </div>
 
-      {/* Back button */}
+      {/* Back button — always visible, inactive on the first question */}
       <div style={styles.topBar}>
-        {currentIndex > 0 && (
-          <button style={styles.backBtn} onClick={goBack}>← Back</button>
-        )}
-        <span style={styles.counter}>{currentIndex + 1} / {totalQuestions}</span>
+        <button
+          style={{ ...styles.backBtn, opacity: currentIndex > 0 ? 1 : 0.3, cursor: currentIndex > 0 ? 'pointer' : 'default' }}
+          onClick={goBack}
+          disabled={currentIndex === 0}
+          aria-label="Previous question"
+        >
+          ← Back
+        </button>
+        <span style={styles.counter}>{currentIndex + 1} of {totalQuestions}</span>
       </div>
 
       {/* Question screen */}
@@ -165,7 +221,7 @@ export default function QuizFlow({ userId, onComplete }) {
                 min={question.min}
                 max={question.max}
                 step={1}
-                value={currentAnswer?.value ?? 3}
+                value={currentAnswer?.value ?? SLIDER_DEFAULT}
                 onChange={(e) => handleSlider(e.target.value)}
                 style={styles.slider}
               />
@@ -174,11 +230,11 @@ export default function QuizFlow({ userId, onComplete }) {
                 <span>{question.sliderMax}</span>
               </div>
               <div style={styles.sliderValue}>
-                {currentAnswer?.value ?? 3}
+                {currentAnswer?.value ?? SLIDER_DEFAULT}
               </div>
               <button
                 style={{ ...styles.nextBtn, marginTop: '32px' }}
-                onClick={advance}
+                onClick={handleNext}
               >
                 {isLast ? 'See My Profile' : 'Next →'}
               </button>
@@ -217,7 +273,7 @@ export default function QuizFlow({ userId, onComplete }) {
                   opacity: canProceed ? 1 : 0.4,
                 }}
                 disabled={!canProceed}
-                onClick={advance}
+                onClick={handleNext}
               >
                 {isLast ? 'See My Profile' : 'Next →'}
               </button>
@@ -238,15 +294,18 @@ const styles = {
     padding: '0',
   },
   progressTrack: {
+    display: 'flex',
+    gap: '4px',
     width: '100%',
-    height: '3px',
-    backgroundColor: 'var(--border)',
+    padding: '14px 20px 0',
+    boxSizing: 'border-box',
     flexShrink: 0,
   },
-  progressFill: {
-    height: '100%',
-    backgroundColor: 'var(--accent)',
+  progressSegment: {
+    flex: 1,
+    height: '4px',
     borderRadius: '2px',
+    backgroundColor: 'var(--border)',
   },
   topBar: {
     display: 'flex',
