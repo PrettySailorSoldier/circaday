@@ -1,6 +1,6 @@
-# Circaday — Adaptive Tools: Antigravity Prompts
+# Circaday — Adaptive Tools: Antigravity Prompts (Supabase version)
 
-Written 2026-12-13, from the assessment review on the Circaday notes page in Notion.
+Written 2026-12-13, from the assessment review on the Circaday notes page in Notion. Updated the same morning to move the backend from Appwrite to Supabase, and to build on the fixes in commit `64e7e37` (profile upsert, quiz saving, archetype modifier, Profile tab chronotype).
 
 ## What these prompts do (the "why")
 
@@ -14,125 +14,886 @@ These prompts change the model from **profile → schedule** to **profile + logg
 
 ## How to run them
 
-1. Do **Step 0 (Appwrite)** first. If you skip it, saves fail with "Unknown attribute".
+1. Do **Step 0 (Supabase setup)** first, by hand.
 2. Run the prompts **one at a time, in order**. Each one is a standalone Antigravity session. Copy everything between `===== COPY FROM HERE =====` and `===== COPY TO HERE =====`.
 3. After each prompt, run `npm run build`. It must pass before you start the next prompt. Then open the app (`npm run dev`) and click through that prompt's verification checklist.
 
 | # | Prompt | Changes |
 |---|---|---|
-| 0 | Appwrite setup (you, by hand) | New profile fields, one work-session field, permissions check |
-| 1 | Data fixes | Chronotype math, profile saving, sleep calibration bugs |
+| 0 | Supabase setup (you, by hand) | Tables, security rules, auth settings, keys |
+| P0 | Move to Supabase | Database + sign-in code swapped from Appwrite to Supabase |
+| 1 | Data fixes | Chronotype math, sleep calibration, new profile fields |
 | 2 | Quiz v3 | New questions (sleep times, start/focus drivers, planning), new scoring |
 | 3 | Tool config + schedule engine | Profile + data → config; schedule built from wake time |
 | 4 | Home layouts | Timeline / Zones / Deck / Energy deck + today list |
 | 5 | Profile tools | Fixed-blocks editor, if-then rule builder, reduced motion |
 | 6 | Focus modules | Hyperfocus brakes, break A/B test, countdowns, layout rotation, ASRS link |
+| 7 | Bug fixes from code review | Local dates (not UTC), stuck loading, placeholder text, sign out, today-list rollover |
+| 8 | Research-based helpers | Start helper, light cues, parking lot, buddy share, honest habit timeline, "what your plan is based on" |
+| 9 | Second review | .env untracked, config refresh, quiz resume, password reset, energy memory, protect/adapt helpers, dead code |
+| 10 | Calmer dashboard + environment | One helper card at a time for sensory-sensitive users; quiz environment pre-fills Mirror |
+
+**For the Claude Code loop:** run P0 through 10 in order, one at a time, committing after each one once `npm run build` passes. Step 0 is done by hand in the Supabase dashboard, so don't attempt it. Checklist items that need a live Supabase login can be skipped until Sarah has finished Step 0; note which ones were skipped in the commit message. If a prompt's anchor text isn't found exactly, stop and report it instead of guessing.
+
+**Note:** this starts Supabase fresh. Test accounts and data in Appwrite are not copied over, so you'll sign up again.
 
 ---
 
-## Step 0 — Appwrite (you do this by hand)
+## Step 0 — Supabase setup (you do this by hand)
 
 ### Walkthrough
 
-1. **Open the console.** Go to the Appwrite console for this project. It's the server in `VITE_APPWRITE_ENDPOINT` in your `.env`, usually cloud.appwrite.io. Sign in and open the Circaday project.
-2. **Open the profiles collection.** In the left sidebar, click **Databases**, then your database. Open the collection whose ID matches `VITE_APPWRITE_COLLECTION_PROFILES` in your `.env`, which is probably named "profiles". (Newer consoles call collections **Tables** and attributes **Columns**. It's the same thing.)
-3. **Check what's already there.** Open the **Attributes** (or **Columns**) tab. Compare it with the "Should already exist" table below, and note anything missing.
-4. **Check the `quiz_answers` size.** Click it and look at its size. If it's under 5000, raise it to 5000 if the console lets you edit it. If it won't let you, stop and ask Claude (we'll store answers differently).
-5. **Add each missing and new attribute, one at a time.**
-   - Click **Create attribute** (or **Create column**) and pick the type from the table: String, Integer, Float or Boolean.
-   - Type the **Key** exactly as written. The app breaks on typos.
-   - For String, enter the **Size**. For Integer and Float, enter the **Min** and **Max**.
-   - Leave **Required** off and leave **Default** empty. Don't tick **Array**. Click **Create**.
-   - Wait until its status says **available** before adding the next one. This takes a few seconds.
-6. **Add `break_mode` to work sessions.** Go back to your database and open the collection matching `VITE_APPWRITE_COLLECTION_WORK_SESSIONS`. Add `break_mode`: String, size 10, not required.
-7. **Check permissions.** Back in the profiles collection, open **Settings** and scroll to **Permissions**. Make sure the **Users** role has **Create** ticked. If it's missing, add it and leave the other boxes as they are. Make sure **Document security** (or **Row security**) is **on**. Click **Update** if you changed anything.
-8. **Double-check.** Go back to Attributes / Columns and confirm every key in both tables shows **available**. Then run Prompt 1.
+1. **Create the project.** On the "Create a new project" screen, keep **Enable Data API** on, leave **Grant API access** on, and turn **Enable RLS on new tables automatically** ON. Click **Create new project** and wait until it finishes setting up (a minute or two).
+2. **Run the setup SQL.**
+   - In the left sidebar, click **SQL Editor**, then **New query**.
+   - Paste the whole SQL block below and click **Run**. It should say "Success. No rows returned".
+   - If it says something "already exists", tell Claude before changing anything.
+3. **Check the tables.** Click **Table Editor**. You should see 7 tables: `profiles`, `intentions`, `habits`, `habit_logs`, `systems`, `sleep_logs`, `work_sessions`. Each one should show that RLS is enabled. Don't click "Disable RLS".
+4. **Set the auth URLs.**
+   - Go to **Authentication → URL Configuration**.
+   - Set **Site URL** to your Vercel production URL for Circaday (the `https://….vercel.app` address, or your custom domain).
+   - Under **Redirect URLs**, add `http://localhost:5173/**` and your Vercel URL followed by `/**`. Click **Save**.
+5. **Check email sign-in.**
+   - Go to **Authentication → Sign In / Providers** (on some versions just **Providers**) and make sure **Email** is enabled.
+   - **Confirm email** can stay on. After Prompt 0, the app tells new users to check their inbox.
+   - If you want faster testing for now, you can turn it off and turn it back on before real users sign up.
+6. **Copy your two keys.**
+   - Click the **Connect** button at the top of the project, or go to **Project Settings → API Keys**.
+   - Copy the **Project URL** and the **publishable key** (older projects call it the **anon** key).
+   - **Never** use the `service_role` or secret key in the app.
+7. **Add the keys to your local `.env`** (in the circaday folder):
 
-### Reference list
+   ```
+   VITE_SUPABASE_URL=your-project-url
+   VITE_SUPABASE_ANON_KEY=your-publishable-or-anon-key
+   ```
 
-### `profiles` collection — all attributes optional (Required = off, no default)
+   Leave the old `VITE_APPWRITE_…` lines for now. Prompt 0 tells you when to delete them.
+8. **Add the same keys in Vercel.**
+   - Go to your Circaday project → **Settings → Environment Variables**.
+   - Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` with the same values, ticked for Production and Preview.
+   - The Vercel–Supabase integration may have added variables with other names (like `SUPABASE_URL` or `NEXT_PUBLIC_…`). A Vite app can only read variables that start with `VITE_`, so these two still need adding. Vercel applies them on the next deploy.
 
-**Should already exist** from the earlier ASSESSMENT_SCHEMA. Check for each one and add any that are missing:
+### Setup SQL (paste into SQL Editor → Run)
 
-| Key | Type | Size / Range |
-|---|---|---|
-| archetype_id | String | 64 |
-| quiz_answers | String | **at least 5000** (see the note below) |
-| chronotype_score | Integer | 0–100 |
-| productivity_style | String | 30 |
-| procrastination_type | String | 30 |
-| habit_tendency | String | 20 |
-| social_jetlag | Integer | 0–300 |
-| demand_avoidance | Integer | 0–10 |
-| initiation_difficulty | Integer | 0–10 |
-| hyperfocus_tendency | Integer | 0–10 |
-| sensory_sensitivity | Integer | 0–10 |
-| structure_preference | String | 20 |
+```sql
+-- Circaday schema for Supabase. Run once on a fresh project.
 
-**New:**
+-- Keeps profiles.updated_at current
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
 
-| Key | Type | Size / Range |
-|---|---|---|
-| chronotype_key | String | 10 |
-| irregular_sleep | Boolean | — |
-| msf_sc | Float | 0–24 |
-| typical_wake_hour | Integer | 0–23 |
-| sleep_confidence | String | 20 |
-| interruption_style | String | 30 |
-| pressure_response | String | 30 |
-| demand_response | String | 30 |
-| system_pattern | String | 30 |
-| environment_pref | String | 30 |
-| interest_driven | Boolean | — |
-| perfectionism_worry | Boolean | — |
-| dread_score | Integer | 0–10 |
-| confidence_score | Integer | 0–10 |
-| distractibility_score | Integer | 0–10 |
-| tm_structure | Integer | 0–10 |
-| tm_protect | Integer | 0–10 |
-| tm_adapt | Integer | 0–10 |
-| follow_through | Integer | 0–10 |
-| accountability | String | 20 |
-| fixed_blocks | String | 2000 |
-| assessment_version | Integer | 1–10 |
+-- ── PROFILES (one row per user; id = the user's auth id) ──────────────────
+create table public.profiles (
+  id uuid primary key references auth.users (id) on delete cascade,
+  archetype_id text,
+  quiz_answers text,
+  assessment_version smallint,
+  chronotype_score smallint,
+  chronotype_key text,
+  msf_sc real,
+  social_jetlag smallint,
+  irregular_sleep boolean,
+  typical_wake_hour smallint,
+  sleep_confidence text,
+  productivity_style text,
+  interruption_style text,
+  pressure_response text,
+  structure_preference text,
+  procrastination_type text,
+  interest_driven boolean,
+  perfectionism_worry boolean,
+  demand_avoidance smallint,
+  initiation_difficulty smallint,
+  dread_score smallint,
+  confidence_score smallint,
+  distractibility_score smallint,
+  tm_structure smallint,
+  tm_protect smallint,
+  tm_adapt smallint,
+  follow_through smallint,
+  accountability text,
+  habit_tendency text,
+  demand_response text,
+  system_pattern text,
+  hyperfocus_tendency smallint,
+  sensory_sensitivity smallint,
+  environment_pref text,
+  fixed_blocks text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
 
-### `work_sessions` collection
+create trigger profiles_set_updated_at
+  before update on public.profiles
+  for each row execute function public.set_updated_at();
 
-| Key | Type | Size |
-|---|---|---|
-| break_mode | String | 10 |
+-- ── DAILY INTENTIONS (Plan tab) ───────────────────────────────────────────
+create table public.intentions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  date date not null,
+  framework text not null,
+  content text not null,
+  created_at timestamptz not null default now(),
+  unique (user_id, date)
+);
 
-### Permissions check (`profiles`)
+-- ── HABITS + HABIT LOGS ───────────────────────────────────────────────────
+create table public.habits (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  name text not null,
+  color text not null,
+  created_at timestamptz not null default now()
+);
 
-The **Users** role needs **Create** permission, and Document security needs to be **on**. Prompt 1 makes the app create your profile document if it doesn't exist yet, and that only works with these settings.
+create table public.habit_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  habit_id uuid not null references public.habits (id) on delete cascade,
+  logged_date date not null,
+  created_at timestamptz not null default now(),
+  unique (habit_id, logged_date)
+);
+
+-- ── SYSTEMS (operating rules) ─────────────────────────────────────────────
+create table public.systems (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  rule_text text not null,
+  category text not null default 'general',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- ── SLEEP LOGS ────────────────────────────────────────────────────────────
+create table public.sleep_logs (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  log_date date not null,
+  bedtime text not null,        -- 'HH:MM' 24h
+  wake_time text not null,      -- 'HH:MM' 24h
+  duration_min integer not null,
+  used_alarm boolean not null,
+  is_free_day boolean not null,
+  sleep_quality smallint not null,
+  morning_feel smallint not null,
+  notes text,
+  created_at timestamptz not null default now(),
+  unique (user_id, log_date)
+);
+
+-- ── WORK SESSIONS (Mirror) ────────────────────────────────────────────────
+create table public.work_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  started_at timestamptz not null,
+  ended_at timestamptz not null,
+  duration_min integer not null,
+  task_type text not null,
+  environment text not null,
+  energy_in smallint not null,
+  quality_out smallint not null,
+  was_planned boolean not null default false,
+  was_interrupted boolean not null default false,
+  notes text,
+  break_mode text,
+  created_at timestamptz not null default now()
+);
+
+-- ── INDEXES ───────────────────────────────────────────────────────────────
+create index sleep_logs_user_date_idx on public.sleep_logs (user_id, log_date desc);
+create index work_sessions_user_started_idx on public.work_sessions (user_id, started_at desc);
+create index habit_logs_user_date_idx on public.habit_logs (user_id, logged_date);
+create index habits_user_idx on public.habits (user_id);
+create index systems_user_idx on public.systems (user_id);
+
+-- ── ROW LEVEL SECURITY: every user can only touch their own rows ──────────
+alter table public.profiles enable row level security;
+
+create policy "profiles: read own" on public.profiles
+  for select to authenticated using ((select auth.uid()) = id);
+create policy "profiles: insert own" on public.profiles
+  for insert to authenticated with check ((select auth.uid()) = id);
+create policy "profiles: update own" on public.profiles
+  for update to authenticated using ((select auth.uid()) = id) with check ((select auth.uid()) = id);
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['intentions', 'habits', 'habit_logs', 'systems', 'sleep_logs', 'work_sessions'] loop
+    execute format('alter table public.%I enable row level security', t);
+    execute format('create policy "%s: read own" on public.%I for select to authenticated using ((select auth.uid()) = user_id)', t, t);
+    execute format('create policy "%s: insert own" on public.%I for insert to authenticated with check ((select auth.uid()) = user_id)', t, t);
+    execute format('create policy "%s: update own" on public.%I for update to authenticated using ((select auth.uid()) = user_id) with check ((select auth.uid()) = user_id)', t, t);
+    execute format('create policy "%s: delete own" on public.%I for delete to authenticated using ((select auth.uid()) = user_id)', t, t);
+  end loop;
+end $$;
+
+-- Signed-in users can use the tables (RLS above still limits them to their own rows)
+grant select, insert, update, delete on all tables in schema public to authenticated;
+```
 
 ---
 
-## PROMPT 1 — Data fixes (chronotype math, profile saving, sleep calibration)
+## PROMPT 0 — Move the database and sign-in from Appwrite to Supabase
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. It builds a daily rhythm from a quiz plus logged sleep and work sessions. This task fixes data bugs found in a code review. It is the foundation for later changes, so it must not change any UI layout.
+I'm working on Circaday, a React + Vite PWA for neurodivergent users, deployed on Vercel. It currently uses Appwrite for auth and data. This task moves it to Supabase.
+
+The Supabase project is already set up. All tables exist with Row Level Security, so every user can only read and write their own rows. The env vars `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` are in `.env` and in Vercel.
+
+The goal is a drop-in swap. Every function in `src/lib/db.ts` keeps its exact name, arguments and return shape, so the components barely change. Rows get a `$id` alias (equal to `id`), so components written for Appwrite (`session.$id`, `profile.$id`) keep working. This also fixes HabitsTab and SystemsTab, which already use `.id` (that was always undefined under Appwrite).
 
 TECH STACK RULES:
-- React 18 + Vite. Components are plain JSX. `src/lib/db.ts` and `src/lib/appwrite.ts` are loosely typed TypeScript (there is no type-check step, only `npm run build`).
-- Appwrite backend. All database calls live in `src/lib/db.ts`.
-- Framer Motion, React Router 6.
-- Inline JS style objects only. No CSS files, no Tailwind, no CSS modules.
-- Do NOT add npm packages.
+- React 18 + Vite. Components are plain JSX. `src/lib/db.ts` is loosely typed TypeScript (there is no type-check step, only `npm run build`).
+- Inline JS style objects only. No CSS files, no Tailwind.
+- The ONLY package change allowed: run `npm uninstall appwrite` and `npm install @supabase/supabase-js`.
+- Only use the publishable/anon key in the app. Never a service_role or secret key.
 
-BUGS BEING FIXED:
+SUPABASE TABLES (already created; column names match what db.ts writes):
+- `profiles` (id = auth user id, plus archetype/quiz/dimension columns)
+- `intentions` (user_id, date, framework, content text, unique per user+date)
+- `habits` (user_id, name, color, created_at)
+- `habit_logs` (user_id, habit_id, logged_date, unique per habit+date)
+- `systems` (user_id, rule_text, category, is_active, created_at)
+- `sleep_logs` (user_id, log_date date, bedtime 'HH:MM' text, wake_time 'HH:MM' text, duration_min, used_alarm, is_free_day, sleep_quality, morning_feel, notes)
+- `work_sessions` (user_id, started_at timestamptz, ended_at, duration_min, task_type, environment, energy_in, quality_out, was_planned, was_interrupted, notes, break_mode)
+
+FILE SCOPE:
+- NEW: `src/lib/supabase.ts` (full contents below)
+- REPLACE ENTIRELY: `src/lib/db.ts` (full contents below)
+- DELETE: `src/lib/appwrite.ts`
+- MODIFY: `src/components/Auth.jsx` (import + the sign-in/sign-up block + a notice line)
+- MODIFY: `src/App.jsx` (`checkSession` + imports only)
+- MODIFY: `src/components/MirrorTab.jsx` and `src/components/SleepTracker.jsx` (replace `account.get()` only)
+- MODIFY: `.env.example`, `.gitignore`
+- DO NOT CHANGE: any other file, any UI layout, or any other function's behaviour.
+
+### 1. NEW `src/lib/supabase.ts`
+
+```typescript
+import { createClient } from '@supabase/supabase-js'
+
+const url = import.meta.env.VITE_SUPABASE_URL
+const key = import.meta.env.VITE_SUPABASE_ANON_KEY
+
+if (!url || !key) {
+  console.error('Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY — check .env and Vercel env vars.')
+}
+
+// Sessions persist in localStorage and refresh automatically.
+export const supabase = createClient(url as string, key as string)
+```
+
+### 2. REPLACE `src/lib/db.ts`
+
+```typescript
+// src/lib/db.ts
+// All database calls (Supabase). Function names and return shapes match the old Appwrite version.
+// Rows get a `$id` alias (= id) so components written for Appwrite keep working.
+
+import { supabase } from './supabase'
+
+// ============ HELPERS ============
+
+/**
+ * Calculates duration in minutes between two HH:MM strings.
+ * Handles midnight crossing (e.g., 23:00 to 07:00 = 480 mins).
+ */
+export function calculateDuration(startTime: string, endTime: string): number {
+  const [startH, startM] = startTime.split(':').map(Number)
+  const [endH, endM] = endTime.split(':').map(Number)
+
+  let startTotal = startH * 60 + startM
+  let endTotal = endH * 60 + endM
+
+  if (startTotal > endTotal) {
+    endTotal += 24 * 60
+  }
+
+  return endTotal - startTotal
+}
+
+/**
+ * Formats minutes into "7h 15m" or similar.
+ */
+export function formatDuration(minutes: number): string {
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  if (h === 0) return `${m}m`
+  return m === 0 ? `${h}h` : `${h}h ${m}m`
+}
+
+const withId = (row: any) => (row ? { ...row, $id: row.id } : row)
+const withIds = (rows: any[] | null) => (rows || []).map(withId)
+
+function daysAgoDate(days: number): string {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return d.toISOString().slice(0, 10) // YYYY-MM-DD
+}
+
+// ============ AUTH HELPERS ============
+
+export async function getCurrentUser() {
+  const { data, error } = await supabase.auth.getSession()
+  const user = data?.session?.user ?? null
+  return { data: { user }, error }
+}
+
+export async function signOut() {
+  const { error } = await supabase.auth.signOut()
+  return { error }
+}
+
+// ============ SLEEP LOGS ============
+
+export async function createSleepLog(userId: string, logData: any) {
+  const duration_min = calculateDuration(logData.bedtime, logData.wake_time)
+  const { data, error } = await supabase
+    .from('sleep_logs')
+    .insert({ user_id: userId, ...logData, duration_min })
+    .select()
+    .single()
+  if (error) console.error('Error creating sleep log:', error)
+  return { data: withId(data), error }
+}
+
+export async function getSleepLogs(userId: string, limitDays = 30) {
+  const { data, error } = await supabase
+    .from('sleep_logs')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('log_date', daysAgoDate(limitDays))
+    .order('log_date', { ascending: false })
+    .limit(100)
+  if (error) {
+    console.error('Error fetching sleep logs:', error)
+    return { data: [], error }
+  }
+  return { data: withIds(data), error: null }
+}
+
+export async function updateSleepLog(logId: string, updates: any) {
+  const payload = { ...updates }
+  if (updates.bedtime && updates.wake_time) {
+    payload.duration_min = calculateDuration(updates.bedtime, updates.wake_time)
+  }
+  const { data, error } = await supabase
+    .from('sleep_logs')
+    .update(payload)
+    .eq('id', logId)
+    .select()
+    .single()
+  if (error) console.error('Error updating sleep log:', error)
+  return { data: withId(data), error }
+}
+
+// Pure function — no database calls, safe to use client-side too
+export function calculateChronotype(sleepLogs) {
+  const freeDays = sleepLogs.filter(l => l.is_free_day)
+
+  if (freeDays.length < 3) {
+    return { chronotype: null, confidence: 'insufficient', freeDaysUsed: freeDays.length, msfsc: null }
+  }
+
+  const midpoints = freeDays.map(log => {
+    const [bedH, bedM] = log.bedtime.split(':').map(Number)
+    const [wakeH, wakeM] = log.wake_time.split(':').map(Number)
+    const bedDecimal = bedH + bedM / 60
+    let wakeDecimal = wakeH + wakeM / 60
+    // Handle crossing midnight
+    if (bedDecimal > wakeDecimal) wakeDecimal += 24
+    return bedDecimal + (wakeDecimal - bedDecimal) / 2
+  })
+
+  const msfsc = midpoints.reduce((a, b) => a + b, 0) / midpoints.length
+  // Normalise to 0-24
+  const normalised = ((msfsc % 24) + 24) % 24
+
+  let chronotype
+  if (normalised < 3.5) chronotype = 'lion'
+  else if (normalised < 5.0) chronotype = 'bear'
+  else if (normalised < 6.5) chronotype = 'wolf'
+  else chronotype = 'dolphin'
+
+  const confidence = freeDays.length >= 7 ? 'high' : freeDays.length >= 4 ? 'medium' : 'low'
+
+  return { chronotype, confidence, freeDaysUsed: freeDays.length, msfsc: Math.round(normalised * 100) / 100 }
+}
+
+// ============ PROFILES ============
+
+export async function getProfile(userId: string) {
+  const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle()
+  if (error) {
+    console.error('Error fetching profile:', error)
+    return null
+  }
+  return withId(data)
+}
+
+export async function createProfile(userId: string, archetypeId: string, quizAnswers: any) {
+  const answersStr = typeof quizAnswers === 'object' ? JSON.stringify(quizAnswers) : quizAnswers
+  const { data, error } = await supabase
+    .from('profiles')
+    .upsert({ id: userId, archetype_id: archetypeId, quiz_answers: answersStr }, { onConflict: 'id' })
+    .select()
+    .single()
+  if (error) console.error('Error creating profile:', error)
+  return { data: withId(data), error }
+}
+
+export async function updateProfile(userId: string, updates: Record<string, unknown>) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .update(updates)
+    .eq('id', userId)
+    .select()
+    .single()
+  if (error) console.error('Error updating profile:', error)
+  return { data: withId(data), error }
+}
+
+const DIMENSION_FIELDS = [
+  'chronotype_score', 'productivity_style', 'procrastination_type',
+  'habit_tendency', 'social_jetlag', 'demand_avoidance',
+  'initiation_difficulty', 'hyperfocus_tendency', 'sensory_sensitivity',
+  'structure_preference',
+]
+
+// Insert or update this user's profile row
+async function upsertProfile(userId: string, payload: Record<string, unknown>) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .upsert({ id: userId, ...payload }, { onConflict: 'id' })
+    .select()
+    .single()
+  if (error) throw error
+  return withId(data)
+}
+
+/**
+ * Saves the assessment result: archetype, raw answers and all dimensional scores.
+ * Works for new users (creates the profile) and retakes (updates it).
+ * If the full save fails, it still saves archetype_id + quiz_answers so the user can get into the app.
+ */
+export async function updateProfileDimensions(userId: string, scores: Record<string, unknown>, quizAnswers?: unknown) {
+  const base: Record<string, unknown> = {}
+  if (scores.archetype_id !== undefined) base.archetype_id = scores.archetype_id
+  if (quizAnswers !== undefined) {
+    base.quiz_answers = typeof quizAnswers === 'string' ? quizAnswers : JSON.stringify(quizAnswers)
+  }
+
+  const payload: Record<string, unknown> = { ...base }
+  for (const key of DIMENSION_FIELDS) {
+    if (scores[key] !== undefined && scores[key] !== null) payload[key] = scores[key]
+  }
+
+  try {
+    const data = await upsertProfile(userId, payload)
+    return { data, error: null }
+  } catch (error) {
+    console.error('Error saving profile dimensions:', error)
+    try {
+      const data = await upsertProfile(userId, base)
+      return { data, error }
+    } catch (fallbackError) {
+      console.error('Error saving base profile:', fallbackError)
+      return { data: null, error: fallbackError }
+    }
+  }
+}
+
+// ============ DAILY INTENTIONS ============
+
+export async function getTodayIntention(userId: string) {
+  const today = new Date().toISOString().split('T')[0]
+  const { data, error } = await supabase
+    .from('intentions')
+    .select('*')
+    .eq('user_id', userId)
+    .eq('date', today)
+    .maybeSingle()
+  if (error) {
+    console.error('Error fetching intention:', error)
+    return null
+  }
+  return withId(data)
+}
+
+export async function saveIntention(userId: string, framework: string, content: any) {
+  const today = new Date().toISOString().split('T')[0]
+  const contentStr = typeof content === 'object' ? JSON.stringify(content) : content
+  const { data, error } = await supabase
+    .from('intentions')
+    .upsert({ user_id: userId, date: today, framework, content: contentStr }, { onConflict: 'user_id,date' })
+    .select()
+    .single()
+  if (error) console.error('Error saving intention:', error)
+  return { data: withId(data), error }
+}
+
+// ============ HABITS ============
+
+export async function getHabits(userId: string) {
+  const { data, error } = await supabase
+    .from('habits')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true })
+  if (error) {
+    console.error('Error fetching habits:', error)
+    return []
+  }
+  return withIds(data)
+}
+
+export async function createHabit(userId: string, name: string, color: string) {
+  const { data, error } = await supabase
+    .from('habits')
+    .insert({ user_id: userId, name, color })
+    .select()
+    .single()
+  if (error) console.error('Error creating habit:', error)
+  return { data: withId(data), error }
+}
+
+export async function deleteHabit(habitId: string) {
+  const { error } = await supabase.from('habits').delete().eq('id', habitId)
+  if (error) console.error('Error deleting habit:', error)
+  return { error }
+}
+
+// ============ HABIT LOGS ============
+
+export async function getHabitLogs(userId: string, days = 35) {
+  const { data, error } = await supabase
+    .from('habit_logs')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('logged_date', daysAgoDate(days))
+  if (error) {
+    console.error('Error fetching habit logs:', error)
+    return []
+  }
+  return withIds(data)
+}
+
+export async function toggleHabitLog(userId: string, habitId: string, date: string) {
+  const { data: existing, error: findError } = await supabase
+    .from('habit_logs')
+    .select('id')
+    .eq('habit_id', habitId)
+    .eq('logged_date', date)
+    .maybeSingle()
+  if (findError) {
+    console.error('Error toggling habit log:', findError)
+    return { error: findError }
+  }
+
+  if (existing) {
+    const { error } = await supabase.from('habit_logs').delete().eq('id', existing.id)
+    if (error) console.error('Error deleting habit log:', error)
+    return { deleted: true, error }
+  }
+
+  const { data, error } = await supabase
+    .from('habit_logs')
+    .insert({ user_id: userId, habit_id: habitId, logged_date: date })
+    .select()
+    .single()
+  if (error) console.error('Error creating habit log:', error)
+  return { data: withId(data), deleted: false, error }
+}
+
+// ============ SYSTEMS ============
+
+export async function getSystems(userId: string) {
+  const { data, error } = await supabase
+    .from('systems')
+    .select('*')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: true })
+  if (error) {
+    console.error('Error fetching systems:', error)
+    return []
+  }
+  return withIds(data)
+}
+
+export async function createSystem(userId: string, ruleText: string, category: string) {
+  const { data, error } = await supabase
+    .from('systems')
+    .insert({ user_id: userId, rule_text: ruleText, category, is_active: true })
+    .select()
+    .single()
+  if (error) console.error('Error creating system:', error)
+  return { data: withId(data), error }
+}
+
+export async function updateSystemActive(systemId: string, isActive: boolean) {
+  const { data, error } = await supabase
+    .from('systems')
+    .update({ is_active: isActive })
+    .eq('id', systemId)
+    .select()
+    .single()
+  if (error) console.error('Error updating system:', error)
+  return { data: withId(data), error }
+}
+
+export async function deleteSystem(systemId: string) {
+  const { error } = await supabase.from('systems').delete().eq('id', systemId)
+  if (error) console.error('Error deleting system:', error)
+  return { error }
+}
+
+// ============ WORK SESSIONS (Mirror) ============
+
+export async function createWorkSession(userId: string, sessionData: any) {
+  const { data, error } = await supabase
+    .from('work_sessions')
+    .insert({
+      user_id: userId,
+      started_at: sessionData.started_at,
+      ended_at: sessionData.ended_at,
+      duration_min: sessionData.duration_min,
+      task_type: sessionData.task_type,
+      environment: sessionData.environment,
+      energy_in: sessionData.energy_in,
+      quality_out: sessionData.quality_out,
+      was_planned: sessionData.was_planned,
+      was_interrupted: sessionData.was_interrupted,
+      notes: sessionData.notes || null,
+      break_mode: sessionData.break_mode ?? null,
+    })
+    .select()
+    .single()
+  if (error) console.error('Error creating work session:', error)
+  return { data: withId(data), error }
+}
+
+export async function getWorkSessions(userId: string, limitDays = 30) {
+  const cutoff = new Date()
+  cutoff.setDate(cutoff.getDate() - limitDays)
+  const { data, error } = await supabase
+    .from('work_sessions')
+    .select('*')
+    .eq('user_id', userId)
+    .gte('started_at', cutoff.toISOString())
+    .order('started_at', { ascending: false })
+    .limit(200)
+  if (error) {
+    console.error('Error fetching work sessions:', error)
+    return []
+  }
+  return withIds(data)
+}
+
+export async function deleteWorkSession(sessionId: string) {
+  const { error } = await supabase.from('work_sessions').delete().eq('id', sessionId)
+  if (error) console.error('Error deleting work session:', error)
+  return { error }
+}
+```
+
+### 3. MODIFY `src/components/Auth.jsx`
+
+Edit A. Replace `import { account, ID_GEN } from '../lib/appwrite'` with:
+
+```javascript
+import { supabase } from '../lib/supabase'
+```
+
+Edit B. Directly after `const [error, setError] = useState('')`, add:
+
+```javascript
+  const [notice, setNotice] = useState('')
+```
+
+Edit C. In `handleSubmit`, replace everything inside the `try { … }` block (from `if (isSignUp) {` down to and including the `if (onLogin) { onLogin() }` block) with:
+
+```javascript
+      setNotice('')
+      if (isSignUp) {
+        const { data, error: signUpError } = await supabase.auth.signUp({ email, password })
+        if (signUpError) throw signUpError
+        if (!data.session) {
+          // Email confirmation is on: no session until they click the link
+          setNotice('Check your email for a confirmation link, then sign in here.')
+          setIsSignUp(false)
+          setPassword('')
+          return
+        }
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+        if (signInError) throw signInError
+      }
+
+      if (onLogin) {
+        onLogin()
+      }
+```
+
+Edit D. Directly after the line `{error && <p style={styles.error}>{error}</p>}`, add:
+
+```jsx
+              {notice && <p style={{ ...styles.error, color: 'var(--text-secondary)' }}>{notice}</p>}
+```
+
+Edit E. In `toggleAuthMode`, also add `setNotice('')`.
+
+### 4. MODIFY `src/App.jsx`
+
+- Remove the line `import { account } from './lib/appwrite'`.
+- Change `import { getProfile, updateProfile } from './lib/db'` to `import { getProfile, updateProfile, getCurrentUser } from './lib/db'`.
+- Replace the whole `checkSession` function with:
+
+```javascript
+  async function checkSession() {
+    const { data: { user } } = await getCurrentUser()
+    if (!user) {
+      setSession(null)
+      setProfile(null)
+      setLoading(false)
+      return
+    }
+    setSession({ user })
+    checkProfile(user.id)
+  }
+```
+
+### 5. MODIFY `src/components/MirrorTab.jsx` and `src/components/SleepTracker.jsx`
+
+In each file:
+- Remove `import { account } from '../lib/appwrite'`.
+- Add `getCurrentUser` to the existing `import { … } from '../lib/db'` line.
+
+In **MirrorTab.jsx**'s `init()`, replace:
+
+```javascript
+        const user = await account.get()
+        setUserId(user.$id)
+        const data = await getWorkSessions(user.$id, 30)
+```
+
+with:
+
+```javascript
+        const { data: { user } } = await getCurrentUser()
+        if (!user) return
+        setUserId(user.id)
+        const data = await getWorkSessions(user.id, 30)
+```
+
+In **SleepTracker.jsx**'s `init()`, replace:
+
+```javascript
+        const user = await account.get()
+        setUserId(user.$id)
+        const { data } = await getSleepLogs(user.$id, 30)
+```
+
+with:
+
+```javascript
+        const { data: { user } } = await getCurrentUser()
+        if (!user) return
+        setUserId(user.id)
+        const { data } = await getSleepLogs(user.id, 30)
+```
+
+### 6. MODIFY `.env.example`
+
+Replace its contents with:
+
+```
+VITE_SUPABASE_URL=
+VITE_SUPABASE_ANON_KEY=
+```
+
+### 7. Stop committing `.env`
+
+`.env` is currently tracked by git, which means it gets pushed to GitHub. Add these lines to the end of `.gitignore`:
+
+```
+# Local environment variables (keys live in Vercel, not in git)
+.env
+.env.*
+!.env.example
+```
+
+Then run `git rm --cached .env`. This only untracks the file. It stays on disk and the app still reads it. Commit that with the rest of this prompt.
+
+VERIFICATION CHECKLIST:
+1. `npm uninstall appwrite && npm install @supabase/supabase-js`, then `npm run build` passes.
+1b. `git ls-files | grep -x .env` returns nothing, and the `.env` file still exists in the folder.
+2. `grep -rn "appwrite" src` returns nothing.
+3. Sign up with a new email.
+   - With email confirmation on: the "Check your email" notice shows. Click the link in the email, then sign in.
+   - With it off: you go straight to the quiz.
+4. Finish the quiz. In Supabase → Table Editor → `profiles`, there is one row whose `id` matches your user (Authentication → Users), with `archetype_id` and `quiz_answers` filled.
+5. Reload. You land on the dashboard, not the quiz.
+6. Click through every tab:
+   - Plan: save an intention, reload, and it's still there.
+   - Habits: add a habit, tap a day on and off.
+   - Systems: add a rule and toggle it.
+   - Mirror: start a session, stop it, log it. It shows under Today, and deleting it works.
+   - Profile → sleep tracker: log a night, reload, and it's still there.
+7. Sign in as a SECOND test user. None of the first user's data shows anywhere.
+8. Once the build passes, you can delete the `VITE_APPWRITE_…` lines from `.env`, and the old Appwrite variables from Vercel → Settings → Environment Variables.
+
+EDGE CASES:
+- If any call fails with code `42501` or "row-level security", that table's RLS policy is blocking it. Report the table and the call, and do NOT disable RLS.
+- If a call fails with `PGRST204` ("column … not found"), a column name doesn't match the setup SQL. Report it rather than renaming columns.
+- `getCurrentUser()` reads the stored session (no network call). Supabase refreshes tokens automatically.
+- Supabase returns `started_at` like `2026-12-13T19:00:00+00:00`. `new Date()` handles this and the Mirror insights don't need changes.
+
+===== COPY TO HERE =====
+
+---
+
+## PROMPT 1 — Data fixes (chronotype math, sleep calibration, new profile fields)
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. It builds a daily rhythm from a quiz plus logged sleep and work sessions. Commit `64e7e37` already fixed:
+- profile creation (upsert)
+- the quiz saving its own answers
+- the archetype modifier being kept on chronotype updates
+- the Profile tab passing the chronotype key to SleepTracker
+
+This task fixes what is left, without changing any UI layout.
+
+TECH STACK RULES:
+- React 18 + Vite. Components are plain JSX. `src/lib/db.ts` is loosely typed TypeScript (there is no type-check step, only `npm run build`).
+- Supabase backend. All database calls live in `src/lib/db.ts`. The `profiles` table already has every column listed below.
+- Inline JS style objects only. No CSS files, no Tailwind. Do NOT add npm packages.
+
+WHAT'S BEING FIXED:
 1. `calculateChronotype` in `db.ts` gives the latest sleepers the label "dolphin". Dolphin describes a sleep problem, not a timing. It also counts free days where an alarm was used, never applies the sleep correction its `msfsc` name implies, and doesn't report social jetlag, irregular sleep or typical wake time.
-2. `updateProfileDimensions` only calls `updateDocument`, and `createProfile` is never called anywhere. So a brand-new user's profile document is never created, the dimensional scores fail to save, and on reload the user is sent back to the quiz. It also never saves `chronotype_key` or `quiz_answers`.
-3. `handleChronotypeUpdate` in `App.jsx` writes `archetype_id: 'wolf'`. That is not a valid archetype key (valid keys look like `wandering_wolf`), so after sleep calibration the archetype and its schedule disappear.
-4. `SleepTracker.jsx` compares the archetype id (`wandering_wolf`) to the chronotype key (`wolf`), so it always says "your chronotype changed". It also only sends the chronotype string up, not the rest of the result.
+2. `DIMENSION_FIELDS` in `db.ts` only saves 10 fields. The upcoming quiz and sleep data produce many more, and the `profiles` table already has columns for them.
+3. SleepTracker only sends the chronotype string up (`onChronotypeUpdate(ct.chronotype)`), and only once, at day 14. The app also needs mid-sleep, social jetlag, irregular sleep and wake time, and every log after calibration should keep refining them.
 
 FILE SCOPE:
 - NEW: `src/lib/chronotype.js` (full contents below)
-- MODIFY: `src/lib/db.ts`. Replace ONLY `calculateChronotype` and `updateProfileDimensions`, and add one import line.
-- MODIFY: `src/App.jsx`. Change ONLY `handleQuizComplete` (one line) and `handleChronotypeUpdate`.
-- MODIFY: `src/components/SleepTracker.jsx`. Two small edits, shown below.
-- DO NOT CHANGE: any other file. In particular, do not touch `GuidedSession.jsx`. It is not imported anywhere and is out of scope.
+- MODIFY: `src/lib/db.ts`. Add one import, and replace ONLY `calculateChronotype` and the `DIMENSION_FIELDS` array.
+- MODIFY: `src/App.jsx`. Replace ONLY `handleChronotypeUpdate` inside `MainApp`.
+- MODIFY: `src/components/SleepTracker.jsx`. One small edit, shown below.
+- DO NOT CHANGE: any other file. Leave `GuidedSession.jsx` alone (it is not imported anywhere).
 
 ### 1. NEW FILE `src/lib/chronotype.js`
 
@@ -216,7 +977,7 @@ export function stdDev(arr) {
 
 ### 2. MODIFY `src/lib/db.ts`
 
-Add this import directly under the existing `import { databases, account, DB, COL, ID_GEN, Query } from './appwrite'` line:
+Add this import directly under `import { supabase } from './supabase'`:
 
 ```typescript
 import { sleepWindow, sleepCorrectedMSF, chronotypeFromMSF, toClockHours, toDecimalHour, mean, stdDev } from './chronotype'
@@ -225,7 +986,7 @@ import { sleepWindow, sleepCorrectedMSF, chronotypeFromMSF, toClockHours, toDeci
 Replace the whole existing `calculateChronotype` function (from its `// Pure function` comment through its closing brace) with:
 
 ```typescript
-// Pure function — no Appwrite calls, safe to use client-side too
+// Pure function — no database calls, safe to use client-side too
 export function calculateChronotype(sleepLogs: any[]) {
   const windows = (sleepLogs || [])
     .map((log) => ({ log, w: sleepWindow(log.bedtime, log.wake_time) }))
@@ -278,11 +1039,11 @@ export function calculateChronotype(sleepLogs: any[]) {
 }
 ```
 
-Replace the whole existing `updateProfileDimensions` function with:
+Replace the `DIMENSION_FIELDS` array with:
 
 ```typescript
-const PROFILE_FIELDS = [
-  'archetype_id', 'quiz_answers', 'assessment_version',
+const DIMENSION_FIELDS = [
+  'assessment_version',
   'chronotype_score', 'chronotype_key', 'msf_sc', 'social_jetlag', 'irregular_sleep',
   'typical_wake_hour', 'sleep_confidence',
   'productivity_style', 'interruption_style', 'pressure_response', 'structure_preference',
@@ -291,49 +1052,14 @@ const PROFILE_FIELDS = [
   'tm_structure', 'tm_protect', 'tm_adapt', 'follow_through', 'accountability',
   'habit_tendency', 'demand_response', 'system_pattern',
   'hyperfocus_tendency', 'sensory_sensitivity', 'environment_pref',
-  'fixed_blocks',
 ]
-
-// Upsert: updates the profile document, or creates it (document id = user id) if it doesn't exist yet
-export async function updateProfileDimensions(userId: string, scores: Record<string, unknown>) {
-  const payload: Record<string, unknown> = {}
-  for (const key of PROFILE_FIELDS) {
-    if (scores[key] !== undefined) payload[key] = scores[key]
-  }
-  try {
-    const data = await databases.updateDocument(DB, COL.profiles, userId, payload)
-    return { data, error: null }
-  } catch (error: any) {
-    if (error?.code === 404) {
-      try {
-        const data = await databases.createDocument(DB, COL.profiles, userId, payload)
-        return { data, error: null }
-      } catch (createError) {
-        console.error('Error creating profile with dimensions:', createError)
-        return { data: null, error: createError }
-      }
-    }
-    console.error('Error updating profile dimensions:', error)
-    return { data: null, error }
-  }
-}
 ```
+
+Leave `updateProfileDimensions` and everything else as it is.
 
 ### 3. MODIFY `src/App.jsx`
 
-In `handleQuizComplete` (inside `export default function App`), change:
-
-```javascript
-        await updateProfileDimensions(session.user.id, scores)
-```
-
-to:
-
-```javascript
-        await updateProfileDimensions(session.user.id, { ...scores, quiz_answers: JSON.stringify(rawAnswers) })
-```
-
-In `MainApp`, replace the whole `handleChronotypeUpdate` function with:
+In `MainApp`, replace the whole `handleChronotypeUpdate` function with the version below. It keeps using `modifierFromArchetypeId`, which is already imported from `./lib/scoring`.
 
 ```javascript
   // Called by SleepTracker with the full calculateChronotype() result
@@ -348,9 +1074,7 @@ In `MainApp`, replace the whole `handleChronotypeUpdate` function with:
 
     // Only re-label the chronotype when the sleep data is reasonably confident
     if (result.chronotype && (result.confidence === 'medium' || result.confidence === 'high')) {
-      const currentId = profile.archetype_id ?? ''
-      const cut = currentId.lastIndexOf('_')
-      const modifier = cut > 0 ? currentId.slice(0, cut) : 'deep_diving'
+      const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
       updates.chronotype_key = result.chronotype
       updates.archetype_id = `${modifier}_${result.chronotype}`
     }
@@ -363,7 +1087,7 @@ In `MainApp`, replace the whole `handleChronotypeUpdate` function with:
 
 ### 4. MODIFY `src/components/SleepTracker.jsx`
 
-Edit A. In `handleSave`, replace this block:
+In `handleSave`, replace this block:
 
 ```javascript
       // Check if calibration just completed and trigger callback
@@ -384,33 +1108,22 @@ with:
       }
 ```
 
-Edit B. In the "STATE 4: Calibration complete" block, replace:
-
-```javascript
-    const changed = currentArchetypeId && currentArchetypeId !== chronotypeResult.chronotype
-```
-
-with:
-
-```javascript
-    const currentKey = currentArchetypeId ? currentArchetypeId.split('_').pop() : null
-    const changed = currentKey && currentKey !== chronotypeResult.chronotype
-```
-
-Leave the `dolphin` entry in `CHRONOTYPE_LABELS` as it is. Older profiles may still have it.
+Leave the `dolphin` entry in `CHRONOTYPE_LABELS`. Older profiles may still have it.
 
 VERIFICATION CHECKLIST:
 1. `npm run build` passes with no errors.
-2. `grep -rn "updateProfileDimensions(session.user.id, scores)" src` returns nothing.
-3. Quick math check: temporarily add `console.log` calls (and remove them after) confirming that in `chronotype.js`, `chronotypeFromMSF(26)` = 'lion', `chronotypeFromMSF(28)` = 'bear', `chronotypeFromMSF(30)` = 'wolf', `sleepWindow('23:00','07:00')` = `{ durationH: 8, midUnwrapped: 27 }`, and `sleepWindow('01:00','09:00')` gives midUnwrapped 29.
-4. Sign up as a brand-new test user and finish the quiz. A document with id = that user's id now exists in the Appwrite `profiles` collection, with `quiz_answers` filled in. Reloading the page goes to the dashboard, not back to the quiz.
-5. Existing user: the Profile tab still loads, and the sleep tracker still shows the day count.
-6. No UI layout changes anywhere.
+2. Quick math check: temporarily add `console.log` calls (and remove them after) confirming that:
+   - `chronotypeFromMSF(26)` = 'lion', `chronotypeFromMSF(28)` = 'bear', `chronotypeFromMSF(30)` = 'wolf'
+   - `sleepWindow('23:00','07:00')` = `{ durationH: 8, midUnwrapped: 27 }`
+   - `sleepWindow('01:00','09:00')` gives midUnwrapped 29
+3. The Profile tab still loads, and the sleep tracker still shows the day count.
+4. Retake the quiz. It still saves (check the `profiles` row in Supabase → Table Editor).
+5. No UI layout changes anywhere.
 
 EDGE CASES:
 - Free-day logs with an alarm no longer count, so some users will need more free days before calibration shows a result. That is intended.
 - Logs where bedtime equals wake time produce a 0-hour window. They are kept but barely affect the averages.
-- If Appwrite returns "Unknown attribute", a field from Step 0 is missing in the console. Do not remove it from `PROFILE_FIELDS`. Report which one.
+- A `PGRST204` "column not found" error means a name in `DIMENSION_FIELDS` doesn't match the `profiles` table. Report which one rather than renaming it.
 - `typicalWakeHour` uses work days when there are at least 3, otherwise all days.
 
 ===== COPY TO HERE =====
@@ -421,7 +1134,7 @@ EDGE CASES:
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. This task replaces the assessment questions and scoring with a more accurate version.
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. This task replaces the assessment questions and scoring with a more accurate version.
 
 WHY:
 - The research favours measured timing over feelings. MCTQ-style sleep and wake times on work vs free days are the best quiz-based chronotype measure.
@@ -436,15 +1149,16 @@ TECH STACK RULES:
 - Fonts: 'Fraunces' (headers), 'Inter' (body).
 
 EXISTING CONTEXT:
-- `src/components/QuizFlow.jsx` renders the questions. It supports the formats `single_select`, `slider` and `scale_5`, and records answers as `{ questionId, answerId, value }`. It calls `scoreQuiz(answers)` from `src/lib/scoring.js` and passes the result to `onComplete(scores, answers)`.
+- `src/components/QuizFlow.jsx` renders the questions. It supports the formats `single_select`, `slider` and `scale_5`, and records answers through `recordAnswer({ questionId, answerId, value })` (which also updates `answersRef`). Its `finish()` scores with `scoreQuiz`, resolves the archetype (falling back to `calculateArchetype(scores.legacyAnswers)`), saves with `updateProfileDimensions(userId, scores, answers)`, and calls `onComplete(archetype, scores, savedProfile)`. Keep all of that.
 - `src/lib/chronotype.js` already exists (from the previous task) and exports `sleepWindow`, `sleepCorrectedMSF`, `chronotypeFromMSF`, `eveningScoreFromMSF`, `keyFromEveningScore`, `toClockHours`, `toDecimalHour`, `mean`.
-- `src/components/ProfileReveal.jsx` reads: `chronotype_key`, `chronotype_score`, `social_jetlag`, `productivity_style`, `procrastination_type`, `demand_avoidance`, `habit_tendency`, `initiation_difficulty`, `hyperfocus_tendency`, `sensory_sensitivity`, `structure_preference`. All of these are still returned.
+- `src/components/ProfileReveal.jsx` reads: `chronotype_key`, `chronotype_score`, `social_jetlag`, `productivity_style`, `procrastination_type`, `procrastination_colabels`, `demand_avoidance`, `habit_tendency`, `initiation_difficulty`, `hyperfocus_tendency`, `sensory_sensitivity`, `structure_preference`. All of these are still returned.
+- `src/App.jsx` imports `modifierFromArchetypeId`, and `src/components/ProfileTab.jsx` imports `chronotypeKeyFromArchetypeId` and `chronotypeKeyFromScore`, all from `scoring.js`. They stay exported.
 
 FILE SCOPE:
 - REPLACE ENTIRELY: `src/data/questions.js` (full contents below)
 - REPLACE ENTIRELY: `src/lib/scoring.js` (full contents below)
 - MODIFY: `src/components/QuizFlow.jsx`. Add the new `time_pair` format: one handler, one render block and one style. Exact code below.
-- DO NOT CHANGE: `ProfileReveal.jsx`, `App.jsx`, `archetypes.js`, `db.ts`, or any other file.
+- DO NOT CHANGE: `ProfileReveal.jsx`, `ProfileTab.jsx`, `App.jsx`, `archetypes.js`, `db.ts`, or any other file. (`db.ts` already saves every new field via `DIMENSION_FIELDS` from the previous task.)
 
 ### 1. REPLACE `src/data/questions.js`
 
@@ -758,6 +1472,8 @@ export const sections = [...new Set(raw.map((q) => q.section))].map((label) => (
 
 ### 2. REPLACE `src/lib/scoring.js`
 
+Keep these exports: `chronotypeKeyFromScore`, `chronotypeKeyFromArchetypeId` and `modifierFromArchetypeId` (App.jsx and ProfileTab.jsx import them), plus `legacyAnswers` and `procrastination_colabels` in the result (QuizFlow and ProfileReveal read them).
+
 ```javascript
 // src/lib/scoring.js
 // Scoring engine for the Circaday assessment (v3).
@@ -774,6 +1490,29 @@ import {
   toDecimalHour,
   mean,
 } from './chronotype'
+
+// 'dolphin' stays in this list only so older saved archetype ids still parse
+const CHRONOTYPE_KEYS = ['lion', 'bear', 'wolf', 'dolphin']
+
+/** 0–100 chronotype score → lion / bear / wolf (same cutoffs as the sleep-time math) */
+export function chronotypeKeyFromScore(score) {
+  if (score == null || Number.isNaN(Number(score))) return null
+  return keyFromEveningScore(Number(score))
+}
+
+/** Pulls the chronotype key off an archetype id such as "wandering_wolf". */
+export function chronotypeKeyFromArchetypeId(archetypeId) {
+  if (!archetypeId) return null
+  const key = archetypeId.split('_').pop()
+  return CHRONOTYPE_KEYS.includes(key) ? key : null
+}
+
+/** Pulls the modifier off an archetype id such as "novelty_seeking_wolf". */
+export function modifierFromArchetypeId(archetypeId) {
+  const key = chronotypeKeyFromArchetypeId(archetypeId)
+  if (!key) return null
+  return archetypeId.slice(0, -(key.length + 1))
+}
 
 const to10 = (v) => Math.max(0, Math.min(10, Math.round(((v - 1) / 4) * 10))) // 1–5 → 0–10
 const rev = (v) => 6 - v // reverse-worded 1–5 question
@@ -797,6 +1536,10 @@ export function scoreQuiz(answers) {
     const v = get(id)?.value
     return v === undefined || v === null ? fallback : v
   }
+  const num = (id, fallback) => {
+    const v = Number(get(id)?.value)
+    return Number.isFinite(v) ? v : fallback
+  }
 
   // ─── SLEEP & TIMING ──────────────────────────────────────────────────────
   const work = val('sleep_work', null)
@@ -805,8 +1548,8 @@ export function scoreQuiz(answers) {
   const freeW = free ? sleepWindow(free.bed, free.wake) : null
   const freeUsesAlarm = val('sleep_free_alarm', 'no') === 'yes'
 
-  const c2 = val('chrono_2', 3)
-  const c4 = val('chrono_4', 3)
+  const c2 = num('chrono_2', 3)
+  const c4 = num('chrono_4', 3)
   const selfReportScore = Math.round((((c2 - 1) / 4) * 0.7 + ((c4 - 1) / 4) * 0.3) * 100)
 
   let msf_sc = null
@@ -832,7 +1575,7 @@ export function scoreQuiz(answers) {
   }
 
   const typical_wake_hour = workW ? Math.round(toDecimalHour(work.wake)) % 24 : null
-  const irregular_sleep = val('sleep_trouble', 1) >= 4
+  const irregular_sleep = num('sleep_trouble', 1) >= 4
 
   // ─── PRODUCTIVITY STYLE ───────────────────────────────────────────────────
   const productivity_style = val('prod_1', 'prioritizer')
@@ -844,39 +1587,49 @@ export function scoreQuiz(answers) {
   else if (prod4 === 'structured_moderate' || prod4 === 'audhd_signal') structure_preference = 'thematic'
 
   // ─── STARTING & FOCUS (drivers) ──────────────────────────────────────────
-  const dread_score = to10(mean([val('drv_dread_1', 3), val('drv_dread_2', 3), rev(val('drv_dread_3', 3))]))
-  const confidence_score = to10(mean([val('drv_conf_1', 3), rev(val('drv_conf_2', 3)), val('drv_conf_3', 3)]))
-  const distractibility_score = to10(mean([val('drv_distract_1', 3), rev(val('drv_distract_2', 3)), val('drv_distract_3', 3)]))
+  const dread_score = to10(mean([num('drv_dread_1', 3), num('drv_dread_2', 3), rev(num('drv_dread_3', 3))]))
+  const confidence_score = to10(mean([num('drv_conf_1', 3), rev(num('drv_conf_2', 3)), num('drv_conf_3', 3)]))
+  const distractibility_score = to10(mean([num('drv_distract_1', 3), rev(num('drv_distract_2', 3)), num('drv_distract_3', 3)]))
 
   // ─── WHEN YOU DELAY ──────────────────────────────────────────────────────
-  // proc_1 is kept only as the nickname modifier; the drivers above do the real work.
+  // proc_1 is kept as the nickname modifier and a reveal label; the drivers above do the real work.
   const procrastination_type = val('proc_1', 'overwhelmed')
-  const interest_driven = val('proc_2', 3) >= 4
-  const perfectionism_worry = val('proc_3', 3) >= 4 || procrastination_type === 'perfectionist'
-  const demand_avoidance = to10(val('proc_4', 3))
+  const interest_driven = num('proc_2', 3) >= 4
+  const perfectionism_worry = num('proc_3', 3) >= 4 || procrastination_type === 'perfectionist'
+  const demand_avoidance = to10(num('proc_4', 3))
+
+  const procrastination_colabels = []
+  if (interest_driven && procrastination_type !== 'interest_blocked') procrastination_colabels.push('interest_blocked')
+  if (perfectionism_worry && procrastination_type !== 'perfectionist') procrastination_colabels.push('perfectionist')
 
   const initiation_difficulty = Math.max(0, Math.min(10, Math.round(
     dread_score * 0.4 + (10 - confidence_score) * 0.2 + demand_avoidance * 0.2 + (interest_driven ? 2 : 0)
   )))
 
   // ─── HOW YOU PLAN ────────────────────────────────────────────────────────
-  const tm_structure = to10(val('tm_structure', 3))
-  const tm_protect = to10(val('tm_protect', 3))
-  const tm_adapt = to10(val('tm_adapt', 3))
-  const follow_through = to10(mean([val('ft_1', 3), val('ft_2', 3)]))
+  const tm_structure = to10(num('tm_structure', 3))
+  const tm_protect = to10(num('tm_protect', 3))
+  const tm_adapt = to10(num('tm_adapt', 3))
+  const follow_through = to10(mean([num('ft_1', 3), num('ft_2', 3)]))
   const accountability = val('acct_1', 'private')
   const habit_tendency = val('habit_2', 'questioner')
   const demand_response = habit_tendency
   const system_pattern = val('habit_3', null)
 
   // ─── YOUR PATTERNS ───────────────────────────────────────────────────────
-  const hyperfocus_tendency = to10(mean([val('nd_1', 3), val('nd_2', 3)]))
-  const sensory_sensitivity = to10(val('nd_3', 3))
+  const hyperfocus_tendency = to10(mean([num('nd_1', 3), num('nd_2', 3)]))
+  const sensory_sensitivity = to10(num('nd_3', 3))
   const environment_pref = val('nd_4', null)
 
   // ─── NICKNAME LAYER ──────────────────────────────────────────────────────
   const archetype_modifier = MODIFIER_MAP[procrastination_type] ?? 'deep_diving'
   const archetype_id = `${archetype_modifier}_${chronotype_key}`
+
+  // Answers in the format calculateArchetype() expects, as a fallback
+  const legacyAnswers = [
+    { questionId: 'chronotype', answerId: { lion: 'A', bear: 'B', wolf: 'C' }[chronotype_key] },
+    { questionId: 'procrastination', answerId: { novelty_seeking: 'A', deep_diving: 'B', precision: 'C', wandering: 'D' }[archetype_modifier] },
+  ]
 
   return {
     assessment_version: 3,
@@ -894,6 +1647,7 @@ export function scoreQuiz(answers) {
     confidence_score,
     distractibility_score,
     procrastination_type,
+    procrastination_colabels,
     interest_driven,
     perfectionism_worry,
     demand_avoidance,
@@ -911,6 +1665,7 @@ export function scoreQuiz(answers) {
     environment_pref,
     archetype_modifier,
     archetype_id,
+    legacyAnswers,
   }
 }
 ```
@@ -938,7 +1693,7 @@ Edit A. Directly after the existing `handleScale` function, add:
   }
 ```
 
-Edit B. Directly after the `{/* Scale 1–5 */}` block (after its closing `)}`), and still inside the `<motion.div ... style={styles.questionPane}>`, add:
+Edit B. Directly after the `{/* Scale 1–5 */}` block (after its closing `)}`), and still inside the `<motion.div ... style={styles.questionPane}>`, add the block below. (`recordAnswer` updates `answersRef` right away, so calling `advance()` straight after is safe even on the last question.)
 
 ```jsx
           {/* Time pair (fall asleep / wake up) */}
@@ -993,12 +1748,12 @@ Edit C. Add these three entries inside the `styles` object at the bottom of the 
 
 VERIFICATION CHECKLIST:
 1. `npm run build` passes.
-2. `grep -rn "_legacyAnswers" src` returns nothing. If something still uses it, stop and report the file.
+2. `grep -rn "chrono_1\|chrono_3\|chrono_5\|habit_1" src` returns nothing outside comments.
 3. The quiz shows 35 questions. The section labels read correctly, for example "SLEEP & TIMING · 1 OF 6" and "STARTING & FOCUS · 3 OF 9".
 4. The time questions show two time pickers with defaults. Next works without touching them (the defaults are saved). Changing a time and going Back then Next keeps the change.
 5. Test run: work 23:00–07:00, free 01:00–10:00, no alarm. This should give `chronotype_key` 'wolf' and `social_jetlag` 150. Add a temporary `console.log(scored)` in `finish()`, then remove it.
 6. Test run: work 22:00–06:00, free 22:30–06:30, no alarm. This should give 'lion'.
-7. The reveal screen still renders every section with no "undefined" text.
+7. The reveal screen still renders every section with no "undefined" text, and the Supabase `profiles` row now has values in the new columns (dread_score, tm_structure, msf_sc and so on).
 
 EDGE CASES:
 - If someone types a bedtime after midnight (01:00) with an early wake (09:00), `sleepWindow` treats it as the same night. That is correct.
@@ -1014,7 +1769,7 @@ EDGE CASES:
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. Today the dashboard schedule comes from `archetype.arcSchedule`: one of 4 fixed clock-hour schedules in `src/data/archetypes.js`.
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. Today the dashboard schedule comes from `archetype.arcSchedule`: one of 4 fixed clock-hour schedules in `src/data/archetypes.js`.
 
 This task adds a config layer. Profile + sleep logs + Mirror work sessions go in, and a tool configuration comes out. It also adds a schedule engine that builds the day from the user's wake time instead of fixed clock hours.
 
@@ -1025,7 +1780,7 @@ WHY:
 
 TECH STACK RULES:
 - React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
-- All Appwrite calls stay in `src/lib/db.ts`. Use the existing `getCurrentUser`, `getSleepLogs`, `getWorkSessions` and `calculateChronotype`.
+- All database calls stay in `src/lib/db.ts` (Supabase). Use the existing `getCurrentUser`, `getSleepLogs`, `getWorkSessions` and `calculateChronotype`.
 
 EXISTING CONTEXT:
 - Schedule block shape used by `CircadianClock.jsx`, `DaySchedule.jsx`, `PhaseCard.jsx` and `useCurrentPhase.js`: `{ id, label, type, startHour, endHour, color, tip }` with integer hours. `DaySchedule` uses `phase.id` as the key and for the "current" check. It colours by `type`: 'focus', 'rest', 'creative', 'admin', 'shallow'. `CircadianClock` also knows 'social' and 'general'.
@@ -1469,7 +2224,7 @@ EDGE CASES:
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. `toolConfig` (from `useToolConfig` in `src/hooks/useToolConfig.js`) now includes:
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. `toolConfig` (from `useToolConfig` in `src/hooks/useToolConfig.js`) now includes:
 - `planningSurface`: 'timeline' | 'zones' | 'deck' | 'energy_deck'
 - `tone`: 'direct' | 'invitational'
 - `schedule`: blocks `{ id, label, type, startHour, endHour, color, tip }`
@@ -2244,7 +2999,7 @@ EDGE CASES:
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. This task adds three tools:
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. This task adds three tools:
 
 1. **Fixed blocks editor** (Profile tab). The user sets fixed commitments (work, school, caregiving) as `[{ label, start, end }]` with integer hours. These are saved to the profile's `fixed_blocks` attribute (a JSON string, max 2000 chars). The schedule engine already places them first.
 2. **If-then rule builder** (Systems tab). "After [anchor], I will [action]." This is the best-supported planning format in the research (implementation intentions). It saves as a normal system rule.
@@ -2254,7 +3009,7 @@ It also lets the profile refresh without a page reload after edits.
 
 TECH STACK RULES:
 - React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
-- All Appwrite calls stay in `src/lib/db.ts` (use the existing `updateProfile(userId, updates)`, which returns `{ data, error }`).
+- All database calls stay in `src/lib/db.ts` (Supabase). Use the existing `updateProfile(userId, updates)`, which returns `{ data, error }`. Profile rows have both `id` and a `$id` alias.
 - CSS variables: --bg-base, --bg-elevated, --text-primary, --text-secondary, --text-muted, --border, --accent.
 
 FILE SCOPE:
@@ -2464,7 +3219,7 @@ const styles = {
 
 - Add the import: `import FixedBlocksEditor from './FixedBlocksEditor'`
 - Change the signature to: `export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved })`
-- Directly ABOVE the `{/* Sleep calibration */}` comment, add:
+- Directly ABOVE the `{/* Sleep calibration …` comment, add:
 
 ```jsx
       {/* Fixed commitments */}
@@ -2552,10 +3307,10 @@ The loading return above it stays as it is.
 
 VERIFICATION CHECKLIST:
 1. `npm run build` passes.
-2. Profile tab: add "Work 9 AM – 5 PM". It appears in the list, and the Appwrite profile document's `fixed_blocks` is `[{"label":"Work","start":9,"end":17}]`. Go to the dashboard without reloading: a "Work" block now shows 9–17 in the Timeline phase card or clock.
+2. Profile tab: add "Work 9 AM – 5 PM". It appears in the list, and the Supabase `profiles` row's `fixed_blocks` is `[{"label":"Work","start":9,"end":17}]`. Go to the dashboard without reloading: a "Work" block now shows 9–17 in the Timeline phase card or clock.
 3. Removing a block updates both the list and the schedule.
 4. Systems tab: the If-then plan with anchor "I pour my coffee" and action "open my task list" previews and saves the rule "After I pour my coffee, I will open my task list." Plain mode still works as before.
-5. Set a test profile's `sensory_sensitivity` to 8 in Appwrite and reload. Animations are reduced (fades only, no sliding motion).
+5. Set a test profile's `sensory_sensitivity` to 8 in Supabase (Table Editor → profiles) and reload. Animations are reduced (fades only, no sliding motion).
 6. The quiz → reveal → dashboard flow still works.
 
 EDGE CASES:
@@ -2572,7 +3327,7 @@ EDGE CASES:
 
 ===== COPY FROM HERE =====
 
-I'm working on Circaday, a React + Appwrite PWA for neurodivergent users. `toolConfig` (from `useToolConfig`) includes:
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. `toolConfig` (from `useToolConfig`) includes:
 - `hyperfocusBrakes` (bool)
 - `medianFocusMin` (number or null)
 - `breakMode`: 'fixed' | 'self' | 'ab_test'
@@ -2591,7 +3346,7 @@ This task turns those into behaviour:
 
 TECH STACK RULES:
 - React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
-- `work_sessions` in Appwrite now has a `break_mode` string attribute (size 10).
+- The Supabase `work_sessions` table has a `break_mode` text column, and `createWorkSession` in `db.ts` already passes `break_mode` through.
 - CSS variables: --bg-base, --bg-elevated, --text-primary, --text-secondary, --text-muted, --border, --accent.
 
 FILE SCOPE:
@@ -2873,7 +3628,7 @@ Directly above the `{/* Retake */}` comment, add:
 
 VERIFICATION CHECKLIST:
 1. `npm run build` passes.
-2. Mirror: start a session. The line under the timer shows this week's break mode. Saved sessions in Appwrite now have `break_mode` = 'fixed' or 'self'.
+2. Mirror: start a session. The line under the timer shows this week's break mode. Saved sessions in Supabase (Table Editor → work_sessions) now have `break_mode` = 'fixed' or 'self'.
 3. To test the brake, temporarily set `brakeThresholdMin` to return 1 and give the test profile `hyperfocus_tendency` 8. After 1 minute the check-in appears. "Keep going +15 min" hides it, and "Wrap up" opens the log form. Restore the function after.
 4. To test the fixed break, temporarily set `FIXED_WORK_MIN = 1`. A planned break appears each minute and "Got it" dismisses it. Restore after.
 5. Dashboard: with a fixed block starting about 30 minutes from now and `interruption_style` 'time_blindness', the "COMING UP" card shows. Within 15 minutes it highlights with the get-ready nudge. With 'maker_schedule' it shows "FREE RUNWAY".
@@ -2890,10 +3645,1183 @@ EDGE CASES:
 
 ---
 
-## Not covered by these prompts (next round)
+---
 
-- Light cues for high social jetlag (`toolConfig.lightCues`): a morning-light reminder and evening-dim reminder.
-- Buddy check-ins and body-doubling (`toolConfig.accountability === 'buddy'`). These need a sharing design first.
-- Showing profile confidence ("quiz only" vs "N days of data") on the Profile tab.
+## PROMPT 7 — Bug fixes from the full code review
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. A full code review (after Prompts 0–6) found these bugs. Fix only these.
+
+1. **Dates use UTC instead of the user's local day.** `new Date().toISOString().split('T')[0]` returns tomorrow's date for anyone in the Americas after about 4–5 PM. So an evening sleep log, habit check-in or Plan intention gets saved under the wrong day, and "today" disappears in the evening.
+2. **HabitsTab and SystemsTab can hang on "Loading…" forever.** If there is no user, `loadData` / `loadSystems` return before `setLoading(false)`.
+3. **SystemsTab shows placeholder text.** The date tag is hard-coded "Oct 24", and the "all" filter button says "Focus Mode".
+4. **There is no way to sign out** anywhere in the app.
+5. **The today task list (`src/lib/todayTasks.js`) never clears.** Done tasks pile up forever.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. `src/lib/db.ts` is loosely typed TypeScript.
+- Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
+
+FILE SCOPE:
+- NEW: `src/lib/dates.js` (full contents below)
+- MODIFY: `src/lib/db.ts`, `src/components/HabitsTab.jsx`, `src/components/SleepTracker.jsx`, `src/components/SystemsTab.jsx`, `src/components/ProfileTab.jsx`, `src/lib/todayTasks.js`, `src/hooks/useTodayTasks.js` (exact edits below)
+- DO NOT CHANGE: any other file.
+
+### 1. NEW `src/lib/dates.js`
+
+```javascript
+// src/lib/dates.js
+// Local-calendar dates. toISOString() is UTC and gives the wrong day in the evening in the Americas.
+
+const pad2 = (n) => String(n).padStart(2, '0')
+
+// 'YYYY-MM-DD' in the user's own time zone
+export function localDateStr(date = new Date()) {
+  return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`
+}
+
+// Local date string for N days ago
+export function localDaysAgo(days) {
+  const d = new Date()
+  d.setDate(d.getDate() - days)
+  return localDateStr(d)
+}
+```
+
+### 2. MODIFY `src/lib/db.ts`
+
+- Add the import: `import { localDateStr, localDaysAgo } from './dates'`
+- Replace the body of `daysAgoDate` with `return localDaysAgo(days)`.
+- In `getTodayIntention` and `saveIntention`, change `const today = new Date().toISOString().split('T')[0]` to `const today = localDateStr()`.
+- `grep -n "toISOString().split\|toISOString().slice(0, 10)" src/lib/db.ts` must return nothing afterwards. (`cutoff.toISOString()` in `getWorkSessions` is a full timestamp and stays.)
+
+### 3. MODIFY `src/components/HabitsTab.jsx`
+
+- Add the import: `import { localDateStr } from '../lib/dates'`
+- In `getLast35Days`, change `days.push(date.toISOString().split('T')[0])` to `days.push(localDateStr(date))`.
+- Change `const today = new Date().toISOString().split('T')[0]` to `const today = localDateStr()`.
+- In `loadData`, change `if (!user) return` to `if (!user) { setLoading(false); return }`.
+
+### 4. MODIFY `src/components/SleepTracker.jsx`
+
+- Add the import: `import { localDateStr } from '../lib/dates'`
+- Make `todayStr()` return `localDateStr()`.
+- In `WeekDots`, change `const dateStr = d.toISOString().slice(0, 10)` to `const dateStr = localDateStr(d)`.
+
+### 5. MODIFY `src/components/SystemsTab.jsx`
+
+- In `loadSystems`, change `if (!user) return` to `if (!user) { setLoading(false); return }`.
+- Change the "all" filter button's text from `Focus Mode` to `All`.
+- Replace `<span style={styles.dateTag}>Oct 24</span>` with:
+
+```jsx
+          <span style={styles.dateTag}>
+            {new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+          </span>
+```
+
+### 6. MODIFY `src/components/ProfileTab.jsx` (sign out)
+
+- Add `signOut` to the imports: `import { signOut } from '../lib/db'`
+- Directly after the Retake button, add:
+
+```jsx
+      <button
+        style={{ ...styles.retakeBtn, marginTop: '8px', opacity: 0.7 }}
+        onClick={async () => {
+          await signOut()
+          window.location.href = '/auth'
+        }}
+      >
+        Sign out
+      </button>
+```
+
+### 7. Today-list rollover
+
+In `src/lib/todayTasks.js`:
+- Add `import { localDateStr } from './dates'` at the top.
+- Replace `loadTasks` with:
+
+```javascript
+// Done tasks from earlier days are dropped on load; open tasks carry over
+export function loadTasks() {
+  try {
+    const raw = localStorage.getItem(KEY)
+    const arr = raw ? JSON.parse(raw) : []
+    if (!Array.isArray(arr)) return []
+    const today = localDateStr()
+    return arr.filter((t) => !t.done || t.doneOn === today)
+  } catch {
+    return []
+  }
+}
+```
+
+In `src/hooks/useTodayTasks.js`:
+- Add `import { localDateStr } from '../lib/dates'`.
+- Change the `toggle` line to:
+
+```javascript
+    toggle: (id) => update((prev) => prev.map((t) => (
+      t.id === id ? { ...t, done: !t.done, doneOn: !t.done ? localDateStr() : null } : t
+    ))),
+```
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. `grep -rn "toISOString().split('T')\[0\]\|toISOString().slice(0, 10)" src` returns nothing.
+3. Temporarily change the computer's clock to 9 PM (or test after 5 PM Pacific). Log sleep, check a habit and save a Plan intention. All of them show under today's date, and reloading keeps them on today.
+4. Systems shows today's date and an "All" button.
+5. Profile → Sign out returns to the sign-in screen. Signing back in works.
+6. Mark a task done in Zones or Deck, change `doneOn` in localStorage to yesterday's date, and reload. That task is gone, and open tasks are still there.
+
+EDGE CASES:
+- Old sleep logs saved with a UTC date may appear one day off. That only affects test data and needs no migration.
+- Tasks created before this change have no `doneOn`. A done task with no `doneOn` is dropped on the next load, which is fine.
+
+===== COPY TO HERE =====
+
+---
+
+## PROMPT 8 — Make each profile's tools actually show up (research-based helpers)
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. `toolConfig` (from `src/hooks/useToolConfig.js`) already works out several settings that nothing in the UI uses yet: `startAid`, `focusGuard`, `lightCues`, `accountability` and `dataConfidence`. This task connects each one to a visible helper.
+
+Each helper comes from the research behind Circaday (the "Productivity Styles: What the Science Supports" doc):
+- **If-then plans** ("After X, I will Y") have a medium-to-large effect on reaching goals (Gollwitzer & Sheeran, 2006). This is the default start aid.
+- **Procrastination** is driven by how unpleasant a task feels, low confidence and impulsiveness (Steel, 2007). The fixes are:
+  - make the task less unpleasant (shrink it, pair it with something enjoyable)
+  - build confidence with tiny steps and proof of past wins
+  - reduce distraction
+- **Perfectionists** procrastinate less but worry more. A "done enough looks like…" line helps.
+- **Single-tasking** beats multitasking, and heavy multitaskers overrate their skill (Sanbonmatsu et al., 2013). So distractible users get a parking lot for stray thoughts instead of switching tasks.
+- **Light**: a week of natural daytime light plus darker evenings moved body clocks about 2 hours earlier, and late types shifted most (Wright et al., 2013). Users with high social jetlag get light cues.
+- **Habits** took 66 days on average to become automatic (range 18–254), and early repetitions gave the biggest gains (Lally et al., 2010). So no "21 days" promises.
+- **Labels feel accurate to almost everyone** (the Forer effect). Animal names are nicknames, and the app should say which data it is actually using.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
+- CSS variables: --bg-base, --bg-elevated, --text-primary, --text-secondary, --text-muted, --border, --accent. Fonts: 'Fraunces' headers, 'Inter' body.
+- Wording rule: when `tone === 'invitational'`, use choice language ("could", "if you want") and never "should", "must" or "overdue".
+- localStorage access is always wrapped in try/catch.
+
+FILE SCOPE:
+- NEW: `src/components/home/StartHelper.jsx`, `src/components/home/LightCue.jsx`, `src/components/ParkingLot.jsx`, `src/lib/winLog.js` (full contents below)
+- MODIFY: `src/lib/toolConfig.js` (2 new fields), `src/hooks/useTodayTasks.js` (record wins), `src/App.jsx` (Dashboard + MainApp props), `src/components/home/DeckHome.jsx` (active-card prompts), `src/components/MirrorTab.jsx` (parking lot + buddy share), `src/components/HabitsTab.jsx` (honest habit timeline), `src/components/ProfileTab.jsx` (what the plan is based on), `src/components/ProfileReveal.jsx` (nickname note)
+- DO NOT CHANGE: any other file.
+
+### 1. MODIFY `src/lib/toolConfig.js`
+
+In the object returned by `deriveToolConfig`, directly after the `startAid,` line, add:
+
+```javascript
+    goodEnoughPrompt: p.perfectionism_worry === true,
+    lowerAversion: num(p.dread_score, -1) >= 7 || p.interest_driven === true,
+```
+
+### 2. NEW `src/lib/winLog.js`
+
+```javascript
+// src/lib/winLog.js
+// Remembers the dates tasks were finished (last 30 days) so the app can show proof of past wins.
+import { localDateStr, localDaysAgo } from './dates'
+
+const KEY = 'circaday.winLog.v1'
+
+function read() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(KEY) || '[]')
+    return Array.isArray(arr) ? arr : []
+  } catch {
+    return []
+  }
+}
+
+export function recordWin() {
+  try {
+    const cutoff = localDaysAgo(30)
+    const next = [...read().filter((d) => d >= cutoff), localDateStr()]
+    localStorage.setItem(KEY, JSON.stringify(next))
+  } catch {
+    // ignore
+  }
+}
+
+export function winsSince(days = 7) {
+  const cutoff = localDaysAgo(days)
+  return read().filter((d) => d >= cutoff).length
+}
+```
+
+### 3. MODIFY `src/hooks/useTodayTasks.js`
+
+- Add `import { recordWin } from '../lib/winLog'`.
+- Change `toggle` so that it records a win when a task goes from open to done:
+
+```javascript
+    toggle: (id) => update((prev) => prev.map((t) => {
+      if (t.id !== id) return t
+      if (!t.done) recordWin()
+      return { ...t, done: !t.done, doneOn: !t.done ? localDateStr() : null }
+    })),
+```
+
+### 4. NEW `src/components/home/StartHelper.jsx`
+
+```jsx
+import { useState } from 'react'
+import { localDateStr } from '../../lib/dates'
+import { winsSince } from '../../lib/winLog'
+
+const DISMISS_KEY = 'circaday.startHelperDismissed'
+
+function readDismissed() {
+  try { return localStorage.getItem(DISMISS_KEY) === localDateStr() } catch { return false }
+}
+
+export default function StartHelper({ startAid = 'if_then', lowerAversion = false, tone = 'direct', onOpenMomentum, onOpenSystems }) {
+  const [dismissed, setDismissed] = useState(readDismissed)
+  if (dismissed) return null
+
+  const inviting = tone === 'invitational'
+  const wins = winsSince(7)
+
+  function dismiss() {
+    try { localStorage.setItem(DISMISS_KEY, localDateStr()) } catch { /* ignore */ }
+    setDismissed(true)
+  }
+
+  let title
+  let body
+  let action = null
+  if (startAid === 'momentum_first') {
+    title = inviting ? 'Starting feels heavy?' : 'Hard to start?'
+    body = 'Shrink it to five minutes and one tiny first move. Starting is the hard part; the rest usually follows.'
+    action = { label: '🚀 Five-minute start', onClick: onOpenMomentum }
+  } else if (startAid === 'micro_steps') {
+    title = wins > 0 ? `You finished ${wins} thing${wins === 1 ? '' : 's'} this week.` : 'Small counts.'
+    body = 'Pick one task and name the very first physical step, like opening the file or standing up.'
+    action = { label: 'Pick a step', onClick: onOpenMomentum }
+  } else {
+    title = 'Anchor it'
+    body = 'Plans written as "After ___, I will ___" are some of the most reliable for following through.'
+    action = { label: 'Make an if-then plan', onClick: onOpenSystems }
+  }
+
+  return (
+    <div style={styles.card}>
+      <div style={styles.headerRow}>
+        <span style={styles.title}>{title}</span>
+        <button style={styles.close} onClick={dismiss} aria-label="Hide for today">×</button>
+      </div>
+      <p style={styles.body}>{body}</p>
+      {lowerAversion && (
+        <p style={styles.tip}>
+          {inviting ? 'If a task feels dull, you could pair it with music or a show you like, or try just two minutes.' : 'Dull task? Pair it with music or a show you like, or commit to just two minutes.'}
+        </p>
+      )}
+      {action && action.onClick && (
+        <button style={styles.action} onClick={action.onClick}>{action.label}</button>
+      )}
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '380px',
+    boxSizing: 'border-box',
+    padding: '12px 14px',
+    marginBottom: '16px',
+    borderRadius: '14px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  headerRow: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' },
+  title: { fontFamily: "'Fraunces', serif", fontSize: '17px', color: 'var(--text-primary)' },
+  close: { background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '18px', cursor: 'pointer' },
+  body: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '6px 0' },
+  tip: { fontFamily: "'Inter', sans-serif", fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.5, margin: '0 0 8px 0' },
+  action: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '13px',
+    padding: '8px 12px',
+    borderRadius: '10px',
+    border: 'none',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+}
+```
+
+### 5. NEW `src/components/home/LightCue.jsx`
+
+```jsx
+import { useState, useEffect } from 'react'
+
+// Shown only when toolConfig.lightCues is true (high social jetlag).
+// Morning: first 2 hours after waking. Evening: the 2 hours before the wind-down ends (14–16 h after waking).
+export default function LightCue({ wakeHour, tone = 'direct' }) {
+  const [hour, setHour] = useState(() => new Date().getHours())
+
+  useEffect(() => {
+    const id = setInterval(() => setHour(new Date().getHours()), 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  if (!Number.isInteger(wakeHour)) return null
+  const sinceWake = (hour - wakeHour + 24) % 24
+  const inviting = tone === 'invitational'
+
+  let text = null
+  if (sinceWake < 2) {
+    text = inviting
+      ? 'Morning light could help: time outside or by a bright window soon after waking nudges a late body clock earlier.'
+      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.'
+  } else if (sinceWake >= 14 && sinceWake < 16) {
+    text = inviting
+      ? 'Evening: dimmer lights and screens could make tomorrow morning easier.'
+      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.'
+  }
+  if (!text) return null
+
+  return (
+    <div style={styles.card}>
+      <span style={styles.icon}>{sinceWake < 2 ? '☀️' : '🌙'}</span>
+      <span style={styles.text}>{text}</span>
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '380px',
+    boxSizing: 'border-box',
+    display: 'flex',
+    gap: '10px',
+    alignItems: 'flex-start',
+    padding: '10px 14px',
+    marginBottom: '16px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  icon: { fontSize: '18px' },
+  text: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 },
+}
+```
+
+The wake hour comes from `toolConfig.wakeHour`. If that is null, use the start of the schedule's "Warm-up" block: `schedule.find((b) => b.label === 'Warm-up')?.startHour`.
+
+### 6. MODIFY `src/App.jsx`
+
+- Add imports: `import StartHelper from './components/home/StartHelper'` and `import LightCue from './components/home/LightCue'`.
+- Add a new prop `onOpenSystems` to the `Dashboard` function signature. In `MainApp`, pass `onOpenSystems={() => setActiveTab('systems')}` to `<Dashboard ... />`.
+- Pass `toolConfig={toolConfig}` to `<ProfileTab ... />` in `MainApp`.
+- In `Dashboard`, directly after the `<NextCommitment ... />` element, add:
+
+```jsx
+      {toolConfig?.lightCues && (
+        <LightCue
+          wakeHour={toolConfig.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour}
+          tone={tone}
+        />
+      )}
+
+      <StartHelper
+        startAid={toolConfig?.startAid}
+        lowerAversion={toolConfig?.lowerAversion}
+        tone={tone}
+        onOpenMomentum={onOpenMomentum}
+        onOpenSystems={onOpenSystems}
+      />
+```
+
+- In `Dashboard`, change the `<DeckHome ... />` element to also pass `startAid={toolConfig?.startAid}` and `goodEnoughPrompt={toolConfig?.goodEnoughPrompt}`.
+
+### 7. MODIFY `src/components/home/DeckHome.jsx`
+
+- Change the signature to: `export default function DeckHome({ tasksApi, askEnergyFirst = false, tone = 'direct', startAid = 'if_then', goodEnoughPrompt = false })`
+- Add state: `const [firstStep, setFirstStep] = useState('')` and `const [doneEnough, setDoneEnough] = useState('')`.
+- When `activeId` changes to a new task, reset both. The simplest way: inside the card's `onClick`, do `setFirstStep(''); setDoneEnough(''); setActiveId(t.id)`.
+- In the "Doing one task" return, directly after the `activeCard` div, add:
+
+```jsx
+        {startAid !== 'if_then' && (
+          <input
+            style={styles.promptInput}
+            placeholder="First tiny step… (e.g. open the file)"
+            value={firstStep}
+            onChange={(e) => setFirstStep(e.target.value)}
+          />
+        )}
+        {goodEnoughPrompt && (
+          <input
+            style={styles.promptInput}
+            placeholder="Done enough looks like…"
+            value={doneEnough}
+            onChange={(e) => setDoneEnough(e.target.value)}
+          />
+        )}
+```
+
+- Add to `styles`:
+
+```javascript
+  promptInput: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '14px',
+    padding: '10px 12px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-base)',
+    color: 'var(--text-primary)',
+  },
+```
+
+### 8. NEW `src/components/ParkingLot.jsx`
+
+```jsx
+import { useState } from 'react'
+import { loadTasks, saveTasks, makeTask } from '../lib/todayTasks'
+
+// Stray thoughts during a focus session go to the today list instead of pulling you off task
+export default function ParkingLot() {
+  const [text, setText] = useState('')
+  const [parked, setParked] = useState(0)
+
+  function park() {
+    if (!text.trim()) return
+    saveTasks([...loadTasks(), makeTask(text, 'admin', 1)])
+    setText('')
+    setParked((n) => n + 1)
+  }
+
+  return (
+    <div style={styles.wrap}>
+      <input
+        style={styles.input}
+        placeholder="Stray thought? Park it here and keep going"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') park() }}
+      />
+      {parked > 0 && <span style={styles.note}>Parked {parked} for later ✓</span>}
+    </div>
+  )
+}
+
+const styles = {
+  wrap: { width: '100%', maxWidth: '320px', display: 'flex', flexDirection: 'column', gap: '4px', margin: '8px 0' },
+  input: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '13px',
+    padding: '9px 12px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+    color: 'var(--text-primary)',
+  },
+  note: { fontFamily: "'Inter', sans-serif", fontSize: '11px', color: 'var(--text-muted)' },
+}
+```
+
+### 9. MODIFY `src/components/MirrorTab.jsx`
+
+- Add `import ParkingLot from './ParkingLot'`.
+- In the active-session screen, directly after the banner block added in Prompt 6 (the `{(() => { … })()}` block) and before the Stop Session button, add:
+
+```jsx
+          {toolConfig?.focusGuard && <ParkingLot />}
+
+          {toolConfig?.accountability === 'buddy' && (
+            <button
+              style={styles.checkInBtn}
+              onClick={async () => {
+                const text = "I'm starting a focus session now — check on me in an hour?"
+                try {
+                  if (navigator.share) await navigator.share({ text })
+                  else await navigator.clipboard.writeText(text)
+                } catch {
+                  // user cancelled share — nothing to do
+                }
+              }}
+            >
+              Tell someone you're starting
+            </button>
+          )}
+```
+
+### 10. MODIFY `src/components/HabitsTab.jsx` (honest habit timeline)
+
+- Change the subtitle text `No streaks. Just patterns.` to `No streaks. New habits usually take about two months to feel automatic, and the early days count most.`
+- In each habit card, replace:
+
+```jsx
+              <span style={styles.habitCount}>
+                {getLogCount(habit.id)} of 35 days
+              </span>
+```
+
+with:
+
+```jsx
+              <span style={styles.habitCount}>
+                {getLogCount(habit.id)} of 35 days · day {Math.max(1, Math.floor((Date.now() - new Date(habit.created_at).getTime()) / 86400000) + 1)} of building
+              </span>
+```
+
+### 11. MODIFY `src/components/ProfileTab.jsx` (what the plan is based on)
+
+- Change the signature to include `toolConfig`: `export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved, toolConfig })`
+- Directly after the header block (the one showing the archetype name and tagline), add:
+
+```jsx
+      <div style={styles.card}>
+        <p style={styles.cardLabel}>What your plan is based on</p>
+        <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+          {toolConfig?.dataConfidence === 'data'
+            ? 'Mostly your logged sleep and Mirror sessions. What you actually do now outranks the quiz.'
+            : toolConfig?.dataConfidence === 'mixed'
+              ? 'Your quiz answers plus your sleep log. Logging Mirror sessions will sharpen your focus window.'
+              : 'Your quiz answers so far. Log sleep and Mirror sessions and the plan will adjust to what you actually do.'}
+          {' '}Animal names are nicknames for where you sit on a spectrum, not diagnoses.
+        </p>
+      </div>
+```
+
+### 12. MODIFY `src/components/ProfileReveal.jsx` (nickname note)
+
+Directly after the `<motion.p style={styles.description} …>{archetype.description}</motion.p>` element, add:
+
+```jsx
+        <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '12px', color: 'var(--text-muted)', textAlign: 'center', maxWidth: '320px', margin: '8px auto 0', lineHeight: 1.5 }}>
+          This name is a nickname. Circaday plans from the scores behind it, and from what you log over time.
+        </p>
+```
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. Dashboard: the start helper shows once, matching the profile:
+   - `initiation_difficulty` ≥ 7 shows "Hard to start?", and its button opens Momentum.
+   - `perfectionism_worry` true shows the wins count or "Small counts."
+   - Otherwise it shows "Anchor it", and the button opens Systems.
+   - × hides it until tomorrow.
+3. With `dread_score` ≥ 7, the "dull task" tip shows inside the helper.
+4. With `social_jetlag` ≥ 90 and the current time within 2 hours after the wake hour, the ☀️ light cue shows. Test by temporarily setting `typical_wake_hour` in Supabase.
+5. Deck: open a task. The "First tiny step…" field shows unless the start aid is if-then, and "Done enough looks like…" shows when `perfectionism_worry` is true.
+6. Mirror with `distractibility_score` ≥ 7: the parking-lot field shows during a session. Parked items appear in Zones and Deck under Admin.
+7. Mirror with `accountability` 'external' or 'body_double': the "Tell someone" button opens the share sheet on a phone, or copies the text on desktop.
+8. Habits shows the new subtitle and "day N of building" per habit.
+9. Profile shows "What your plan is based on". The reveal screen shows the nickname note.
+
+EDGE CASES:
+- If `toolConfig` hasn't loaded yet, every helper hides or falls back without crashing.
+- Tone: with `demand_avoidance` ≥ 6, all new text uses the invitational wording.
+- `habit.created_at` comes from Supabase. If it's missing (old data), "day N" shows day 1.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 9 — Second review: real-world fixes + the last unused research results
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. A second review, after Prompts 0–8 were built, found the items below. Fix only these.
+
+1. **`.env` is still tracked by git.** The `.gitignore` step was missed, and `.env` now holds the Supabase keys.
+2. **The tool config never refreshes.** New sleep logs and Mirror sessions only change the plan after a full page reload. It should refresh whenever the user returns to the dashboard.
+3. **The 35-question quiz loses all answers** if the app is closed or refreshed partway through. That is a real risk for the people this app is for. Progress should be saved and resumed.
+4. **There is no password reset.**
+5. **The energy deck asks "how's your energy?" every time** the dashboard opens, even a minute later. It should remember the answer for 2 hours.
+6. **Two research results are scored but unused.** Time management means structuring, protecting and adapting your time (Aeon et al., 2021):
+   - **Protect** (`tm_protect` ≤ 4): show a quick "protect this session" checklist before a Mirror session.
+   - **Adapt** (`tm_adapt` ≤ 4): when the plan falls apart, offer a one-tap switch to pick-one (deck) mode instead of a timeline that no longer fits.
+7. **`GuidedSession.jsx` is dead code.** It isn't imported anywhere and reads a quiz answer that no longer exists. Delete it.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Inline JS styles only. No CSS files, no Tailwind. No new npm packages.
+- Supabase client: `src/lib/supabase.ts` (exports `supabase`). All table access stays in `src/lib/db.ts`.
+- localStorage access is always wrapped in try/catch.
+- CSS variables: --bg-base, --bg-elevated, --text-primary, --text-secondary, --text-muted, --border, --accent.
+
+FILE SCOPE:
+- MODIFY: `.gitignore`, `src/lib/supabase.ts`, `src/App.jsx`, `src/components/Auth.jsx`, `src/components/QuizFlow.jsx`, `src/components/home/DeckHome.jsx`, `src/lib/toolConfig.js`, `src/components/MirrorTab.jsx`
+- NEW: `src/components/SetNewPassword.jsx`, `src/components/ProtectChecklist.jsx`
+- DELETE: `src/components/GuidedSession.jsx` (first confirm `grep -rn "GuidedSession" src` only finds the file itself)
+- DO NOT CHANGE: any other file.
+
+### 1. Untrack `.env`
+
+Append to `.gitignore`:
+
+```
+# Local environment variables (keys live in Vercel, not in git)
+.env
+.env.*
+!.env.example
+```
+
+Then run `git rm --cached .env` BEFORE committing. The file stays on disk; git just stops tracking it. Make sure the commit for this prompt does NOT include the contents of `.env`.
+
+### 2. Refresh the tool config on returning to the dashboard (`src/App.jsx`, MainApp)
+
+- Change `const { config: toolConfig } = useToolConfig(profile)` to `const { config: toolConfig, refresh: refreshToolConfig } = useToolConfig(profile)`.
+- Directly after it, add:
+
+```javascript
+  // Pick up new sleep logs / Mirror sessions whenever the dashboard is opened
+  useEffect(() => {
+    if (activeTab === 'dashboard') refreshToolConfig()
+  }, [activeTab, refreshToolConfig])
+```
+
+- Fix the stale comment above `handleQuizComplete`: change "saves them to Appwrite" to "saves them to Supabase".
+
+### 3. Save and resume quiz progress (`src/components/QuizFlow.jsx`)
+
+Directly above `export default function QuizFlow`, add:
+
+```javascript
+const PROGRESS_KEY = 'circaday.quizProgress.v1'
+
+// Returns { index, answers } from an unfinished quiz, or null
+function readProgress() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PROGRESS_KEY) || 'null')
+    if (!p || !Array.isArray(p.answers)) return null
+    const ids = new Set(questions.map((q) => q.id))
+    const answers = p.answers.filter((a) => a && ids.has(a.questionId))
+    const index = Math.min(Math.max(0, Number(p.index) || 0), questions.length - 1)
+    return { index, answers }
+  } catch {
+    return null
+  }
+}
+
+function writeProgress(index, answers) {
+  try {
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify({ index, answers }))
+  } catch {
+    // ignore
+  }
+}
+
+function clearProgress() {
+  try {
+    localStorage.removeItem(PROGRESS_KEY)
+  } catch {
+    // ignore
+  }
+}
+```
+
+Replace these two lines:
+
+```javascript
+  const [currentIndex, setCurrentIndex] = useState(0)
+  const [answers, setAnswers] = useState([])
+```
+
+with:
+
+```javascript
+  const [saved] = useState(readProgress)
+  const [currentIndex, setCurrentIndex] = useState(saved?.index ?? 0)
+  const [answers, setAnswers] = useState(saved?.answers ?? [])
+```
+
+(`answersRef` is initialised from `answers` on the next line and stays as it is.)
+
+Directly after the `answersRef` line, add:
+
+```javascript
+  useEffect(() => {
+    if (!finishing) writeProgress(currentIndex, answers)
+  }, [currentIndex, answers, finishing])
+```
+
+In `finish()`, directly after `setFinishing(true)`, add `clearProgress()`.
+
+Under the progress bar, when `saved?.answers?.length > 0 && currentIndex === saved.index`, show one muted line: "Picking up where you left off." Use the existing `styles.subtext` with `textAlign: 'center'`.
+
+### 4. Password reset
+
+**`src/lib/supabase.ts`**: directly ABOVE the `createClient` call, add:
+
+```typescript
+// Read before the client consumes the URL hash: true when the user arrived from a password-reset email
+export const isRecoveryLink =
+  typeof window !== 'undefined' && window.location.hash.includes('type=recovery')
+```
+
+**NEW `src/components/SetNewPassword.jsx`**:
+
+```jsx
+import { useState } from 'react'
+import { supabase } from '../lib/supabase'
+
+export default function SetNewPassword({ onDone }) {
+  const [password, setPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+
+  async function save() {
+    if (password.length < 6) {
+      setError('Password must be at least 6 characters')
+      return
+    }
+    setSaving(true)
+    setError('')
+    const { error: err } = await supabase.auth.updateUser({ password })
+    setSaving(false)
+    if (err) {
+      setError(err.message || "Couldn't update the password")
+      return
+    }
+    onDone()
+  }
+
+  return (
+    <div style={styles.container}>
+      <h1 style={styles.title}>Choose a new password</h1>
+      <input
+        type="password"
+        style={styles.input}
+        placeholder="New password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        onKeyDown={(e) => { if (e.key === 'Enter') save() }}
+        autoFocus
+      />
+      {error && <p style={styles.error}>{error}</p>}
+      <button style={{ ...styles.btn, opacity: saving ? 0.5 : 1 }} disabled={saving} onClick={save}>
+        {saving ? 'Saving…' : 'Save password'}
+      </button>
+    </div>
+  )
+}
+
+const styles = {
+  container: {
+    minHeight: '100vh',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '14px',
+    padding: '24px',
+    backgroundColor: 'var(--bg-base)',
+  },
+  title: { fontFamily: "'Fraunces', serif", fontSize: '24px', fontWeight: 500, color: 'var(--text-primary)', margin: 0 },
+  input: {
+    width: '100%',
+    maxWidth: '300px',
+    boxSizing: 'border-box',
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '15px',
+    padding: '12px 14px',
+    borderRadius: '10px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+    color: 'var(--text-primary)',
+  },
+  error: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: '#e57373', margin: 0 },
+  btn: {
+    width: '100%',
+    maxWidth: '300px',
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '15px',
+    fontWeight: 500,
+    padding: '12px',
+    borderRadius: '10px',
+    border: 'none',
+    backgroundColor: 'var(--accent)',
+    color: '#fff',
+    cursor: 'pointer',
+  },
+}
+```
+
+**`src/App.jsx`** (the default `App` component):
+- Add imports: `import { supabase, isRecoveryLink } from './lib/supabase'` and `import SetNewPassword from './components/SetNewPassword'`.
+- Add state: `const [recovering, setRecovering] = useState(isRecoveryLink)`.
+- Add a backup listener next to the existing `useEffect(() => { checkSession() }, [])`:
+
+```javascript
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
+    })
+    return () => subscription.unsubscribe()
+  }, [])
+```
+
+- Directly after the `if (loading) { … }` return, and before `return (<Routes>`, add:
+
+```jsx
+  if (recovering) {
+    return (
+      <SetNewPassword
+        onDone={() => {
+          setRecovering(false)
+          checkSession()
+          navigate('/')
+        }}
+      />
+    )
+  }
+```
+
+**`src/components/Auth.jsx`**:
+- Add a function inside the component:
+
+```javascript
+  async function handleForgotPassword() {
+    if (!email || !isValidEmail(email)) {
+      setValidationErrors({ email: 'Enter your email first', password: '' })
+      return
+    }
+    setError('')
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${window.location.origin}/`,
+    })
+    if (resetError) setError(resetError.message || "Couldn't send the reset email")
+    else setNotice('Check your email for a link to reset your password.')
+  }
+```
+
+- Directly after the `{notice && …}` line, add (sign-in mode only):
+
+```jsx
+              {!isSignUp && (
+                <button
+                  type="button"
+                  onClick={handleForgotPassword}
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer', padding: 0, alignSelf: 'center' }}
+                >
+                  Forgot password?
+                </button>
+              )}
+```
+
+### 5. Energy deck remembers your answer for 2 hours (`src/components/home/DeckHome.jsx`)
+
+Above the component, add:
+
+```javascript
+const ENERGY_KEY = 'circaday.energyCheck.v1'
+const ENERGY_TTL_MS = 2 * 60 * 60 * 1000
+
+function readRecentEnergy() {
+  try {
+    const v = JSON.parse(localStorage.getItem(ENERGY_KEY) || 'null')
+    return v && Date.now() - v.at < ENERGY_TTL_MS ? v.value : null
+  } catch {
+    return null
+  }
+}
+
+function saveEnergy(value) {
+  try {
+    localStorage.setItem(ENERGY_KEY, JSON.stringify({ value, at: Date.now() }))
+  } catch {
+    // ignore
+  }
+}
+```
+
+- Change `const [energy, setEnergy] = useState(askEnergyFirst ? null : 2)` to `const [energy, setEnergy] = useState(() => (askEnergyFirst ? readRecentEnergy() : 2))`.
+- Add `function pickEnergy(value) { saveEnergy(value); setEnergy(value) }` inside the component.
+- Replace every `onClick={() => setEnergy(lvl.id)}` with `onClick={() => pickEnergy(lvl.id)}`. There are two: the energy check screen and the energy chips.
+
+### 6. Protect and adapt helpers
+
+**`src/lib/toolConfig.js`**: in the returned object, directly after `lowerAversion: …,`, add:
+
+```javascript
+    protectChecklist: num(p.tm_protect, 10) <= 4,
+    adaptHelp: num(p.tm_adapt, 10) <= 4,
+```
+
+**NEW `src/components/ProtectChecklist.jsx`**:
+
+```jsx
+import { useState } from 'react'
+
+const ITEMS = [
+  'Phone on Do Not Disturb',
+  'Extra tabs and apps closed',
+  'Water within reach',
+]
+
+// Optional prep before a focus session. It never blocks starting.
+export default function ProtectChecklist() {
+  const [checked, setChecked] = useState([])
+
+  return (
+    <div style={styles.card}>
+      <p style={styles.title}>Protect this session</p>
+      {ITEMS.map((item) => {
+        const on = checked.includes(item)
+        return (
+          <button
+            key={item}
+            style={styles.row}
+            onClick={() => setChecked((c) => (on ? c.filter((x) => x !== item) : [...c, item]))}
+          >
+            <span style={{ ...styles.box, ...(on ? styles.boxOn : {}) }}>{on ? '✓' : ''}</span>
+            <span style={{ ...styles.label, ...(on ? styles.labelOn : {}) }}>{item}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '320px',
+    boxSizing: 'border-box',
+    padding: '12px 14px',
+    marginBottom: '16px',
+    borderRadius: '14px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  title: { fontFamily: "'Inter', sans-serif", fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--text-muted)', margin: '0 0 6px 0' },
+  row: { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', background: 'none', border: 'none', padding: '6px 0', cursor: 'pointer', textAlign: 'left' },
+  box: { width: '20px', height: '20px', borderRadius: '6px', border: '1.5px solid var(--border)', color: '#fff', fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  boxOn: { backgroundColor: 'var(--accent)', borderColor: 'var(--accent)' },
+  label: { fontFamily: "'Inter', sans-serif", fontSize: '14px', color: 'var(--text-primary)' },
+  labelOn: { color: 'var(--text-muted)' },
+}
+```
+
+**`src/components/MirrorTab.jsx`**:
+- Add `import ProtectChecklist from './ProtectChecklist'`.
+- In log mode, directly ABOVE the `{/* Start button */}` comment, add `{toolConfig?.protectChecklist && <ProtectChecklist />}`.
+
+**`src/App.jsx`** (Dashboard, timeline view): directly after the Start Guided Session `<button>` (inside the same `<div>`), add:
+
+```jsx
+              {toolConfig?.adaptHelp && (
+                <button
+                  style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '13px', cursor: 'pointer' }}
+                  onClick={() => handleLayoutChange('deck')}
+                >
+                  {tone === 'invitational' ? 'Plan stopped fitting? You could switch to pick-one mode.' : 'Plan fell apart? Switch to pick-one mode.'}
+                </button>
+              )}
+```
+
+### 7. Delete dead code
+
+Run `git rm src/components/GuidedSession.jsx` after confirming nothing imports it.
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. `git ls-files | grep -x .env` prints nothing, and `.env` still exists on disk. `git show --stat HEAD` does not list `.env` as added.
+3. Log a Mirror session, switch to another tab and back to Dash. If the peak changed, the dashboard shows it without a reload.
+4. Quiz: answer 5 questions, reload the page, and you land back on question 6 with "Picking up where you left off." Finish the quiz, then start a retake: it begins at question 1.
+5. Sign in screen: "Forgot password?" with an empty email shows "Enter your email first". With a real email it shows the check-your-email notice. The emailed link opens "Choose a new password". After saving, you land in the app and can sign in with the new password.
+6. Energy deck: pick an energy level, switch tabs and come back. It doesn't ask again. Change the saved `at` time in localStorage to 3 hours ago and reload: it asks again.
+7. With `tm_protect` 2 in Supabase, Mirror log mode shows the "Protect this session" checklist, and Start still works without ticking anything.
+8. With `tm_adapt` 2, the timeline view shows "Plan fell apart? Switch to pick-one mode", and tapping it switches the layout to Deck.
+9. `grep -rn "GuidedSession" src` returns nothing.
+
+EDGE CASES:
+- If the questions change in a future version, saved answers for removed question ids are dropped automatically.
+- A password-reset link opened in a different browser still works. Supabase signs the user in from the link, and the recovery screen appears.
+- If `onAuthStateChange` fires `PASSWORD_RECOVERY` after the first render, the listener catches it too.
+
+===== COPY TO HERE =====
+
+
+---
+
+## PROMPT 10 — Calmer dashboard for sensory-sensitive users + environment carry-over
+
+===== COPY FROM HERE =====
+
+I'm working on Circaday, a React + Supabase PWA for neurodivergent users. Run this after Prompt 9.
+
+Two gaps came up when checking that every profile type is served well:
+
+1. **Sensory-sensitive users (`toolConfig.sensory === 'low_stim'`) can get four or five stacked cards** on the dashboard: layout switcher, countdown, light cue, start helper, and the layout itself. Reduced motion alone isn't enough. For these users:
+   - The layout switcher collapses to a small "Change layout" link.
+   - Only ONE helper card shows at a time, in this priority: next commitment, then light cue, then start helper.
+2. **The quiz asks which environment you work best in** (`environment_pref`, same ids as Mirror's environments: silent / ambient_music / content_audio / noisy / variable), but the Mirror log form always starts blank. Pre-fill it, so the Mirror's environment insight compares what you believe with what you log.
+
+TECH STACK RULES:
+- React 18 + Vite, plain JSX. Inline JS styles only. No new npm packages.
+
+FILE SCOPE:
+- REPLACE ENTIRELY: `src/components/home/LightCue.jsx` (full contents below)
+- MODIFY: `src/components/home/NextCommitment.jsx` (export one helper), `src/lib/toolConfig.js`, `src/App.jsx` (Dashboard only), `src/components/MirrorTab.jsx`
+- DO NOT CHANGE: any other file.
+
+### 1. REPLACE `src/components/home/LightCue.jsx`
+
+```jsx
+import { useState, useEffect } from 'react'
+
+// 'morning' in the first 2 hours after waking, 'evening' 14–16 h after waking, otherwise null
+export function getLightCueKind(wakeHour, hour = new Date().getHours()) {
+  if (!Number.isInteger(wakeHour)) return null
+  const sinceWake = (hour - wakeHour + 24) % 24
+  if (sinceWake < 2) return 'morning'
+  if (sinceWake >= 14 && sinceWake < 16) return 'evening'
+  return null
+}
+
+// Shown only when toolConfig.lightCues is true (high social jetlag)
+export default function LightCue({ wakeHour, tone = 'direct' }) {
+  const [hour, setHour] = useState(() => new Date().getHours())
+
+  useEffect(() => {
+    const id = setInterval(() => setHour(new Date().getHours()), 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  const kind = getLightCueKind(wakeHour, hour)
+  if (!kind) return null
+  const inviting = tone === 'invitational'
+
+  const text = kind === 'morning'
+    ? (inviting
+      ? 'Morning light could help: time outside or by a bright window soon after waking nudges a late body clock earlier.'
+      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.')
+    : (inviting
+      ? 'Evening: dimmer lights and screens could make tomorrow morning easier.'
+      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.')
+
+  return (
+    <div style={styles.card}>
+      <span style={styles.icon}>{kind === 'morning' ? '☀️' : '🌙'}</span>
+      <span style={styles.text}>{text}</span>
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '380px',
+    boxSizing: 'border-box',
+    display: 'flex',
+    gap: '10px',
+    alignItems: 'flex-start',
+    padding: '10px 14px',
+    marginBottom: '16px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  icon: { fontSize: '18px' },
+  text: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 },
+}
+```
+
+### 2. MODIFY `src/components/home/NextCommitment.jsx`
+
+Add this exported helper above the component. It returns whether the card would currently render anything:
+
+```javascript
+export function hasVisibleCommitment(fixedBlocks = [], mode = 'normal', date = new Date()) {
+  if (mode === 'normal' || !fixedBlocks.length) return false
+  const next = nextFixedBlock(fixedBlocks, date)
+  if (!next) return false
+  if (next.inside || mode === 'runway') return true
+  return next.minutesUntil <= 90
+}
+```
+
+(`nextFixedBlock` is already imported in this file from `../../lib/focusModes`.)
+
+### 3. MODIFY `src/lib/toolConfig.js`
+
+In the returned object, directly after `sensory: …,`, add:
+
+```javascript
+    environmentPref: p.environment_pref ?? null,
+```
+
+### 4. MODIFY `src/App.jsx` (Dashboard)
+
+- Change the LightCue import to `import LightCue, { getLightCueKind } from './components/home/LightCue'`.
+- Change the NextCommitment import to `import NextCommitment, { hasVisibleCommitment } from './components/home/NextCommitment'`.
+- Inside `Dashboard`, after `const tone = …`, add:
+
+```javascript
+  const lowStim = toolConfig?.sensory === 'low_stim'
+  const [showLayoutPicker, setShowLayoutPicker] = useState(false)
+  const lightWakeHour = toolConfig?.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour
+  const commitmentVisible = hasVisibleCommitment(toolConfig?.fixedBlocks ?? [], toolConfig?.interruptionMode)
+  const lightVisible = !!toolConfig?.lightCues && !!getLightCueKind(lightWakeHour)
+  // Sensory-sensitive users get one helper card at a time
+  const showCommitment = commitmentVisible
+  const showLight = lightVisible && !(lowStim && showCommitment)
+  const showStartHelper = !(lowStim && (showCommitment || showLight))
+```
+
+- Replace the `<LayoutSwitcher … />` element with:
+
+```jsx
+      {lowStim && !showLayoutPicker ? (
+        <button
+          style={{ background: 'none', border: 'none', color: 'var(--text-muted)', fontSize: '12px', cursor: 'pointer', marginBottom: '16px' }}
+          onClick={() => setShowLayoutPicker(true)}
+        >
+          Change layout
+        </button>
+      ) : (
+        <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      )}
+```
+
+- Wrap the existing `<NextCommitment … />` in `{showCommitment && ( … )}`.
+- Replace the condition `{toolConfig?.lightCues && (` around `<LightCue` with `{showLight && (`, and pass `wakeHour={lightWakeHour}`.
+- Wrap the existing `<StartHelper … />` in `{showStartHelper && ( … )}`.
+
+### 5. MODIFY `src/components/MirrorTab.jsx`
+
+In `handleStart`, directly after `setActiveSession({ startTime: new Date() })`, add:
+
+```javascript
+    if (toolConfig?.environmentPref) {
+      setFormData((f) => ({ ...f, environment: f.environment || toolConfig.environmentPref }))
+    }
+```
+
+VERIFICATION CHECKLIST:
+1. `npm run build` passes.
+2. Profile with `sensory_sensitivity` 8, a fixed block starting within 90 minutes and `interruption_style` 'time_blindness': the dashboard shows "Change layout" (tapping it reveals the switcher) and only the COMING UP card. No light cue, no start helper.
+3. The same profile with no fixed blocks, `social_jetlag` 200, within 2 hours of the wake hour: only the light cue shows.
+4. The same profile outside the light windows: only the start helper shows.
+5. A profile with `sensory_sensitivity` 3: everything shows as before.
+6. With `environment_pref` 'content_audio', starting a Mirror session and stopping it shows the log form with "Content" already selected, and it can still be changed.
+
+EDGE CASES:
+- `getLightCueKind` with a null wake hour returns null, so nothing shows and nothing crashes.
+- The Momentum button always shows. It is the main action, not a helper card.
+
+===== COPY TO HERE =====
+
+---
+
+## Still to do later
+
 - Moving Deep Focus to the largest free window when a fixed block covers it.
-- An honest habit progress curve in HabitsTab (about 66 days on average, early repetitions count most) instead of streaks.
+- Optional cloud sync for the today list (it's per-device for now).
+- Deleting the unused `GuidedSession.jsx` once nothing references it.

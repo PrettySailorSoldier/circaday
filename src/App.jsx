@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion, AnimatePresence, MotionConfig } from 'framer-motion'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import { account } from './lib/appwrite'
-import { getProfile, updateProfile } from './lib/db'
+import { getProfile, updateProfile, getCurrentUser } from './lib/db'
 import { modifierFromArchetypeId } from './lib/scoring'
 import Auth from './components/Auth'
 import QuizFlow from './components/QuizFlow'
@@ -20,12 +19,34 @@ import ProfileTab from './components/ProfileTab'
 import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
+import { useToolConfig } from './hooks/useToolConfig'
+import NextCommitment from './components/home/NextCommitment'
+import { rotatedSurface } from './lib/focusModes'
+import StartHelper from './components/home/StartHelper'
+import LightCue from './components/home/LightCue'
+import { useTodayTasks } from './hooks/useTodayTasks'
+import ZonesHome from './components/home/ZonesHome'
+import DeckHome from './components/home/DeckHome'
+import LayoutSwitcher, { readLayoutOverride, writeLayoutOverride } from './components/home/LayoutSwitcher'
 
-function Dashboard({ archetype, profile, isSessionActive, onStartSession, onEndSession, onOpenMomentum }) {
+function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSession, onEndSession, onOpenMomentum, onOpenSystems }) {
   const now = new Date()
   const currentHour = now.getHours()
   const currentMinute = now.getMinutes()
-  const currentPhase = useCurrentPhase(archetype?.arcSchedule)
+  const schedule = toolConfig?.schedule?.length ? toolConfig.schedule : (archetype?.arcSchedule || [])
+  const currentPhase = useCurrentPhase(schedule)
+  const tasksApi = useTodayTasks()
+  const [layoutOverride, setLayoutOverride] = useState(readLayoutOverride)
+
+  const baseSurface = toolConfig?.planningSurface ?? 'timeline'
+  const autoSurface = toolConfig?.novelty === 'rotate' ? rotatedSurface(baseSurface) : baseSurface
+  const surface = layoutOverride ?? autoSurface
+  const tone = toolConfig?.tone ?? 'direct'
+
+  function handleLayoutChange(value) {
+    setLayoutOverride(value)
+    writeLayoutOverride(value)
+  }
 
   return (
     <div style={styles.dashboardContainer}>
@@ -34,42 +55,72 @@ function Dashboard({ archetype, profile, isSessionActive, onStartSession, onEndS
           {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase()}
         </span>
         <h1 style={styles.greetingText}>Good {getTimeOfDay()}</h1>
+        {toolConfig?.peakSource === 'mirror' && toolConfig.peakWindow && (
+          <p style={styles.adaptNote}>
+            Deep focus follows your measured peak ({toolConfig.peakWindow.count} sessions)
+          </p>
+        )}
       </div>
 
-      <CircadianClock
-        arcSchedule={archetype?.arcSchedule || []}
-        currentHour={currentHour}
-        currentMinute={currentMinute}
-        isSessionActive={isSessionActive}
-      />
-      
-      {isSessionActive ? (
-        <DaySchedule 
-          arcSchedule={archetype?.arcSchedule} 
-          currentPhase={currentPhase} 
-          onEndSession={onEndSession} 
+      <LayoutSwitcher value={layoutOverride} autoValue={autoSurface} onChange={handleLayoutChange} />
+      <NextCommitment fixedBlocks={toolConfig?.fixedBlocks ?? []} mode={toolConfig?.interruptionMode} tone={tone} />
+
+      {toolConfig?.lightCues && (
+        <LightCue
+          wakeHour={toolConfig.wakeHour ?? schedule.find((b) => b.label === 'Warm-up')?.startHour}
+          tone={tone}
         />
-      ) : (
-        <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
-          {currentPhase && <PhaseCard phase={currentPhase} />}
-          <button 
-            style={styles.startSessionBtn}
-            onClick={() => onStartSession({ 
-              schedule: archetype?.arcSchedule, 
-              archetype: archetype?.name 
-            })}
-          >
-            Start Guided Session
-          </button>
-          
-          <button 
-            style={styles.momentumBtn}
-            onClick={onOpenMomentum}
-          >
-            🚀 Momentum
-          </button>
-        </div>
       )}
+
+      <StartHelper
+        startAid={toolConfig?.startAid}
+        lowerAversion={toolConfig?.lowerAversion}
+        tone={tone}
+        onOpenMomentum={onOpenMomentum}
+        onOpenSystems={onOpenSystems}
+      />
+
+      {surface === 'zones' && (
+        <ZonesHome currentPhase={currentPhase} tasksApi={tasksApi} tone={tone} />
+      )}
+
+      {(surface === 'deck' || surface === 'energy_deck') && (
+        <DeckHome
+          tasksApi={tasksApi}
+          askEnergyFirst={surface === 'energy_deck'}
+          tone={tone}
+          startAid={toolConfig?.startAid}
+          goodEnoughPrompt={toolConfig?.goodEnoughPrompt}
+        />
+      )}
+
+      {surface === 'timeline' && (
+        <>
+          <CircadianClock
+            arcSchedule={schedule}
+            currentHour={currentHour}
+            currentMinute={currentMinute}
+            isSessionActive={isSessionActive}
+          />
+          {isSessionActive ? (
+            <DaySchedule arcSchedule={schedule} currentPhase={currentPhase} onEndSession={onEndSession} />
+          ) : (
+            <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
+              {currentPhase && <PhaseCard phase={currentPhase} />}
+              <button
+                style={styles.startSessionBtn}
+                onClick={() => onStartSession({ schedule, archetype: archetype?.name })}
+              >
+                {tone === 'invitational' ? 'Start a session?' : 'Start Guided Session'}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+
+      <button style={{ ...styles.momentumBtn, marginTop: '16px' }} onClick={onOpenMomentum}>
+        🚀 Momentum
+      </button>
     </div>
   )
 }
@@ -83,7 +134,8 @@ function getTimeOfDay() {
 
 function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
-  const { archetype, profile, loading } = useArchetype()
+  const { archetype, profile, loading, reload } = useArchetype()
+  const { config: toolConfig } = useToolConfig(profile)
   
   // Session State Lifted
   const [isSessionActive, setIsSessionActive] = useState(false)
@@ -109,15 +161,27 @@ function MainApp() {
     setActiveTab('mirror')
   }
 
-  async function handleChronotypeUpdate(newChronotype) {
-    if (!profile?.$id || !newChronotype) return
-    // Keep the archetype's modifier, swap only the chronotype half.
-    const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
-    try {
-      await updateProfile(profile.$id, { archetype_id: `${modifier}_${newChronotype}` })
-    } catch (e) {
-      console.error('Failed to update chronotype:', e)
+  // Called by SleepTracker with the full calculateChronotype() result
+  async function handleChronotypeUpdate(result) {
+    if (!profile?.$id || !result) return
+    const updates = {}
+    if (result.msfsc != null) updates.msf_sc = result.msfsc
+    if (result.socialJetlagMin != null) updates.social_jetlag = Math.min(result.socialJetlagMin, 300)
+    if (result.irregular != null) updates.irregular_sleep = result.irregular
+    if (result.typicalWakeHour != null) updates.typical_wake_hour = result.typicalWakeHour
+    if (result.confidence) updates.sleep_confidence = result.confidence
+
+    // Only re-label the chronotype when the sleep data is reasonably confident
+    if (result.chronotype && (result.confidence === 'medium' || result.confidence === 'high')) {
+      const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
+      updates.chronotype_key = result.chronotype
+      updates.archetype_id = `${modifier}_${result.chronotype}`
     }
+
+    if (Object.keys(updates).length === 0) return
+    const { error } = await updateProfile(profile.$id, updates)
+    if (error) console.error('Failed to update chronotype:', error)
+    else reload()
   }
 
   if (loading) {
@@ -129,46 +193,53 @@ function MainApp() {
   }
 
   return (
-    <div style={styles.appContainer}>
-      <AnimatePresence>
-        {showMomentum && (
-          <MomentumTool 
-            onClose={() => setShowMomentum(false)} 
-            onStartWorkSession={handleMomentumVictory}
-          />
-        )}
-      </AnimatePresence>
+    <MotionConfig reducedMotion={toolConfig?.sensory === 'low_stim' ? 'always' : 'user'}>
+      <div style={styles.appContainer}>
+        <AnimatePresence>
+          {showMomentum && (
+            <MomentumTool 
+              onClose={() => setShowMomentum(false)} 
+              onStartWorkSession={handleMomentumVictory}
+            />
+          )}
+        </AnimatePresence>
 
-      <div style={styles.mainContent}>
-        {activeTab === 'dashboard' && (
-          <Dashboard 
-            archetype={archetype} 
-            profile={profile} 
-            isSessionActive={isSessionActive}
-            onStartSession={handleStartSession}
-            onEndSession={handleEndSession}
-            onOpenMomentum={() => setShowMomentum(true)}
-          />
-        )}
-        {activeTab === 'mirror' && (
-          <MirrorTab 
-            initialActiveSession={workSessionTrigger} 
-            onClearTrigger={() => setWorkSessionTrigger(null)} 
-          />
-        )}
-        {activeTab === 'plan' && <PlanTab />}
-        {activeTab === 'habits' && <HabitsTab />}
-        {activeTab === 'systems' && <SystemsTab />}
-        {activeTab === 'profile' && (
-          <ProfileTab
-            archetype={archetype}
-            profile={profile}
-            onChronotypeUpdate={handleChronotypeUpdate}
-          />
-        )}
+        <div style={styles.mainContent}>
+          {activeTab === 'dashboard' && (
+            <Dashboard 
+              archetype={archetype} 
+              profile={profile} 
+              toolConfig={toolConfig}
+              isSessionActive={isSessionActive}
+              onStartSession={handleStartSession}
+              onEndSession={handleEndSession}
+              onOpenMomentum={() => setShowMomentum(true)}
+              onOpenSystems={() => setActiveTab('systems')}
+            />
+          )}
+          {activeTab === 'mirror' && (
+            <MirrorTab 
+              initialActiveSession={workSessionTrigger} 
+              onClearTrigger={() => setWorkSessionTrigger(null)} 
+              toolConfig={toolConfig}
+            />
+          )}
+          {activeTab === 'plan' && <PlanTab />}
+          {activeTab === 'habits' && <HabitsTab />}
+          {activeTab === 'systems' && <SystemsTab />}
+          {activeTab === 'profile' && (
+            <ProfileTab
+              archetype={archetype}
+              profile={profile}
+              onChronotypeUpdate={handleChronotypeUpdate}
+              onProfileSaved={reload}
+              toolConfig={toolConfig}
+            />
+          )}
+        </div>
+        <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
-      <BottomNav activeTab={activeTab} onTabChange={setActiveTab} />
-    </div>
+    </MotionConfig>
   )
 }
 
@@ -186,16 +257,15 @@ export default function App() {
   }, [])
 
   async function checkSession() {
-    try {
-      const user = await account.get()
-      const sessionData = { user: { id: user.$id, ...user } }
-      setSession(sessionData)
-      checkProfile(user.$id)
-    } catch (error) {
+    const { data: { user } } = await getCurrentUser()
+    if (!user) {
       setSession(null)
       setProfile(null)
       setLoading(false)
+      return
     }
+    setSession({ user })
+    checkProfile(user.id)
   }
 
   async function checkProfile(userId) {
@@ -301,6 +371,12 @@ const styles = {
     fontWeight: '400',
     color: 'var(--text-primary)',
     margin: 0
+  },
+  adaptNote: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    margin: '6px 0 0 0'
   },
   startSessionBtn: {
     backgroundColor: 'var(--accent)',

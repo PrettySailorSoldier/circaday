@@ -1,0 +1,53 @@
+import { useState, useEffect } from 'react'
+
+// Shown only when toolConfig.lightCues is true (high social jetlag).
+// Morning: first 2 hours after waking. Evening: the 2 hours before the wind-down ends (14–16 h after waking).
+export default function LightCue({ wakeHour, tone = 'direct' }) {
+  const [hour, setHour] = useState(() => new Date().getHours())
+
+  useEffect(() => {
+    const id = setInterval(() => setHour(new Date().getHours()), 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  if (!Number.isInteger(wakeHour)) return null
+  const sinceWake = (hour - wakeHour + 24) % 24
+  const inviting = tone === 'invitational'
+
+  let text = null
+  if (sinceWake < 2) {
+    text = inviting
+      ? 'Morning light could help: time outside or by a bright window soon after waking nudges a late body clock earlier.'
+      : 'Get bright light now: go outside or sit by a bright window. Morning light nudges a late body clock earlier.'
+  } else if (sinceWake >= 14 && sinceWake < 16) {
+    text = inviting
+      ? 'Evening: dimmer lights and screens could make tomorrow morning easier.'
+      : 'Dim the lights and screens now. Bright evening light pushes your body clock later.'
+  }
+  if (!text) return null
+
+  return (
+    <div style={styles.card}>
+      <span style={styles.icon}>{sinceWake < 2 ? '☀️' : '🌙'}</span>
+      <span style={styles.text}>{text}</span>
+    </div>
+  )
+}
+
+const styles = {
+  card: {
+    width: '100%',
+    maxWidth: '380px',
+    boxSizing: 'border-box',
+    display: 'flex',
+    gap: '10px',
+    alignItems: 'flex-start',
+    padding: '10px 14px',
+    marginBottom: '16px',
+    borderRadius: '12px',
+    border: '1px solid var(--border)',
+    backgroundColor: 'var(--bg-elevated)',
+  },
+  icon: { fontSize: '18px' },
+  text: { fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5 },
+}

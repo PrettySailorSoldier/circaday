@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { account, ID_GEN } from '../lib/appwrite'
+import { supabase } from '../lib/supabase'
 
 export default function Auth({ onLogin }) {
   const [email, setEmail] = useState('')
@@ -8,6 +8,7 @@ export default function Auth({ onLogin }) {
   const [isSignUp, setIsSignUp] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   
   // New State variables
   const [showPassword, setShowPassword] = useState(false)
@@ -67,15 +68,22 @@ export default function Auth({ onLogin }) {
     setError('')
 
     try {
+      setNotice('')
       if (isSignUp) {
-        await account.create(ID_GEN.unique(), email, password)
+        const { data, error: signUpError } = await supabase.auth.signUp({ email, password })
+        if (signUpError) throw signUpError
+        if (!data.session) {
+          // Email confirmation is on: no session until they click the link
+          setNotice('Check your email for a confirmation link, then sign in here.')
+          setIsSignUp(false)
+          setPassword('')
+          return
+        }
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+        if (signInError) throw signInError
       }
-      
-      // Note: Appwrite Web SDK sessions are persistent by default (localStorage).
-      // If "Remember Me" is false, we ideally want a temporary session, but client configuration is global.
-      // For now, we proceed with standard login. 
-      await account.createEmailPasswordSession(email, password)
-      
+
       if (onLogin) {
         onLogin()
       }
@@ -90,6 +98,7 @@ export default function Auth({ onLogin }) {
   const toggleAuthMode = () => {
     setIsSignUp(!isSignUp)
     setError('')
+    setNotice('')
     setValidationErrors({ email: '', password: '' })
     setPassword('')
   }
@@ -205,6 +214,7 @@ export default function Auth({ onLogin }) {
               )}
 
               {error && <p style={styles.error}>{error}</p>}
+              {notice && <p style={{ ...styles.error, color: 'var(--text-secondary)' }}>{notice}</p>}
 
               <motion.button
                 type="submit"

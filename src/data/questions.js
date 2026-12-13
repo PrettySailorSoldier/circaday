@@ -1,34 +1,61 @@
 // src/data/questions.js
-// All 20 questions for the Circaday multi-dimensional assessment.
-// Questions are grouped into 5 sections: Chronotype, Productivity, Procrastination, Habit, Neurodivergent.
+// Circaday assessment v3.
+// sectionIndex / sectionTotal are computed at the bottom, so questions can be reordered freely.
 
-export const questions = [
-  // ─── SECTION 1: CHRONOTYPE ────────────────────────────────────────────────
+const SCALE = {
+  format: 'scale_5',
+  scaleMin: 'Strongly disagree',
+  scaleMax: 'Strongly agree',
+}
 
+const raw = [
+  // ─── SLEEP & TIMING ───────────────────────────────────────────────────────
   {
-    id: 'chrono_1',
+    id: 'sleep_work',
     dimension: 'chronotype',
-    section: 'CHRONOTYPE',
-    sectionIndex: 1,
-    sectionTotal: 5,
-    question: 'On a completely free day with no obligations, what time would you naturally wake up?',
+    section: 'SLEEP & TIMING',
+    question: 'On a typical work or school day, when do you fall asleep and wake up?',
+    subtext: 'Your usual times, not your ideal ones.',
+    format: 'time_pair',
+    bedLabel: 'Fall asleep',
+    wakeLabel: 'Wake up',
+    defaults: { bed: '23:00', wake: '07:00' },
+  },
+  {
+    id: 'sleep_free',
+    dimension: 'chronotype',
+    section: 'SLEEP & TIMING',
+    question: 'On a free day with nothing scheduled, when do you fall asleep and wake up?',
+    subtext: "If you don't have free days right now, think of the last stretch you did.",
+    format: 'time_pair',
+    bedLabel: 'Fall asleep',
+    wakeLabel: 'Wake up',
+    defaults: { bed: '00:00', wake: '08:30' },
+  },
+  {
+    id: 'sleep_free_alarm',
+    dimension: 'chronotype',
+    section: 'SLEEP & TIMING',
+    question: 'On those free days, do you use an alarm?',
     subtext: null,
     format: 'single_select',
     options: [
-      { id: 'A', label: 'Before 6 AM', value: 1 },
-      { id: 'B', label: '6–7:30 AM', value: 2 },
-      { id: 'C', label: '7:30–9 AM', value: 3 },
-      { id: 'D', label: '9–10:30 AM', value: 4 },
-      { id: 'E', label: 'After 10:30 AM', value: 5 },
+      { id: 'A', label: 'No — I wake up on my own', value: 'no' },
+      { id: 'B', label: 'Yes, usually', value: 'yes' },
     ],
   },
-
+  {
+    id: 'sleep_trouble',
+    dimension: 'irregular_sleep',
+    section: 'SLEEP & TIMING',
+    question: 'My sleep is broken up, or my sleep times swing a lot from night to night.',
+    subtext: null,
+    ...SCALE,
+  },
   {
     id: 'chrono_2',
     dimension: 'chronotype',
-    section: 'CHRONOTYPE',
-    sectionIndex: 2,
-    sectionTotal: 5,
+    section: 'SLEEP & TIMING',
     question: 'When do you feel most mentally sharp?',
     subtext: null,
     format: 'single_select',
@@ -40,31 +67,10 @@ export const questions = [
       { id: 'E', label: 'Late night (after 9 PM)', value: 5 },
     ],
   },
-
-  {
-    id: 'chrono_3',
-    dimension: 'chronotype',
-    section: 'CHRONOTYPE',
-    sectionIndex: 3,
-    sectionTotal: 5,
-    question: 'If you had to do your hardest mental work, when would you choose?',
-    subtext: null,
-    format: 'single_select',
-    options: [
-      { id: 'A', label: 'Early morning', value: 1 },
-      { id: 'B', label: 'Mid-morning', value: 2 },
-      { id: 'C', label: 'Afternoon', value: 3 },
-      { id: 'D', label: 'Evening', value: 4 },
-      { id: 'E', label: 'Late night', value: 5 },
-    ],
-  },
-
   {
     id: 'chrono_4',
     dimension: 'chronotype',
-    section: 'CHRONOTYPE',
-    sectionIndex: 4,
-    sectionTotal: 5,
+    section: 'SLEEP & TIMING',
     question: 'How difficult is it for you to function in the early morning?',
     subtext: 'Think about your actual experience, not what you wish were true.',
     format: 'slider',
@@ -74,31 +80,11 @@ export const questions = [
     max: 5,
   },
 
-  {
-    id: 'chrono_5',
-    dimension: 'chronotype',
-    section: 'CHRONOTYPE',
-    sectionIndex: 5,
-    sectionTotal: 5,
-    question: 'On a typical work or school day vs. a free day, how different are your sleep times?',
-    subtext: 'This helps us spot if your schedule and your biology are fighting each other.',
-    format: 'single_select',
-    options: [
-      { id: 'A', label: 'Pretty similar (less than 1 hour difference)', social_jetlag: 0 },
-      { id: 'B', label: 'Somewhat different (1–2 hours)', social_jetlag: 60 },
-      { id: 'C', label: 'Noticeably different (2–3 hours)', social_jetlag: 150 },
-      { id: 'D', label: 'Very different (3+ hours)', social_jetlag: 210 },
-    ],
-  },
-
-  // ─── SECTION 2: PRODUCTIVITY STYLE ───────────────────────────────────────
-
+  // ─── PRODUCTIVITY STYLE ───────────────────────────────────────────────────
   {
     id: 'prod_1',
     dimension: 'productivity_style',
     section: 'PRODUCTIVITY STYLE',
-    sectionIndex: 1,
-    sectionTotal: 4,
     question: 'You have a big project to start. What do you do first?',
     subtext: null,
     format: 'single_select',
@@ -109,30 +95,24 @@ export const questions = [
       { id: 'D', label: 'Try to understand the big picture first', value: 'visualizer' },
     ],
   },
-
   {
     id: 'prod_2',
-    dimension: 'productivity_style',
+    dimension: 'interruption_style',
     section: 'PRODUCTIVITY STYLE',
-    sectionIndex: 2,
-    sectionTotal: 4,
     question: 'Does having a meeting scheduled later in the day make it hard to focus before it?',
     subtext: 'Even if the meeting is hours away.',
     format: 'single_select',
     options: [
       { id: 'A', label: 'Yes, it fragments my whole day', value: 'maker_schedule' },
       { id: 'B', label: 'Not really, I just note it and keep working', value: 'manager_schedule' },
-      { id: 'C', label: 'Only if it\'s something I\'m anxious about', value: 'anxiety_related' },
+      { id: 'C', label: "Only if it's something I'm anxious about", value: 'anxiety_related' },
       { id: 'D', label: 'I forget about it until right before', value: 'time_blindness' },
     ],
   },
-
   {
     id: 'prod_3',
-    dimension: 'productivity_style',
+    dimension: 'pressure_response',
     section: 'PRODUCTIVITY STYLE',
-    sectionIndex: 3,
-    sectionTotal: 4,
     question: 'Do you produce better work under deadline pressure, or does pressure make you anxious?',
     subtext: null,
     format: 'single_select',
@@ -143,14 +123,11 @@ export const questions = [
       { id: 'D', label: 'It depends entirely on whether I care about the task', value: 'interest_based' },
     ],
   },
-
   {
     id: 'prod_4',
-    dimension: 'productivity_style',
+    dimension: 'structure_preference',
     section: 'PRODUCTIVITY STYLE',
-    sectionIndex: 4,
-    sectionTotal: 4,
-    question: 'When something unexpected disrupts your plan, what\'s your gut reaction?',
+    question: "When something unexpected disrupts your plan, what's your gut reaction?",
     subtext: 'Not what you think you should feel — what you actually feel.',
     format: 'single_select',
     options: [
@@ -161,14 +138,31 @@ export const questions = [
     ],
   },
 
-  // ─── SECTION 3: PROCRASTINATION TYPE ─────────────────────────────────────
+  // ─── STARTING & FOCUS (procrastination drivers) ───────────────────────────
+  { id: 'drv_dread_1', dimension: 'dread', section: 'STARTING & FOCUS',
+    question: "Some tasks feel so unpleasant that I'll do almost anything else first.", subtext: null, ...SCALE },
+  { id: 'drv_dread_2', dimension: 'dread', section: 'STARTING & FOCUS',
+    question: 'The more boring a task looks, the harder it is to make myself begin.', subtext: null, ...SCALE },
+  { id: 'drv_dread_3', dimension: 'dread', section: 'STARTING & FOCUS',
+    question: "Even dull tasks don't bother me much once I decide to do them.", subtext: null, ...SCALE },
+  { id: 'drv_conf_1', dimension: 'confidence', section: 'STARTING & FOCUS',
+    question: "When I start something hard, I usually trust that I'll figure it out.", subtext: null, ...SCALE },
+  { id: 'drv_conf_2', dimension: 'confidence', section: 'STARTING & FOCUS',
+    question: 'I put things off because I doubt I can do them well.', subtext: null, ...SCALE },
+  { id: 'drv_conf_3', dimension: 'confidence', section: 'STARTING & FOCUS',
+    question: 'Looking back, I usually manage hard things in the end.', subtext: null, ...SCALE },
+  { id: 'drv_distract_1', dimension: 'distractibility', section: 'STARTING & FOCUS',
+    question: 'Whatever is in front of me — a notification, a new idea, a noise — pulls me off track.', subtext: null, ...SCALE },
+  { id: 'drv_distract_2', dimension: 'distractibility', section: 'STARTING & FOCUS',
+    question: 'I can stay with one task even when something more interesting is nearby.', subtext: null, ...SCALE },
+  { id: 'drv_distract_3', dimension: 'distractibility', section: 'STARTING & FOCUS',
+    question: 'I often start one thing and end up doing three others.', subtext: null, ...SCALE },
 
+  // ─── WHEN YOU DELAY ───────────────────────────────────────────────────────
   {
     id: 'proc_1',
     dimension: 'procrastination_type',
-    section: 'PROCRASTINATION TYPE',
-    sectionIndex: 1,
-    sectionTotal: 4,
+    section: 'WHEN YOU DELAY',
     question: 'You have an important project due in two weeks. What most likely happens?',
     subtext: null,
     format: 'single_select',
@@ -181,123 +175,86 @@ export const questions = [
       { id: 'F', label: 'I resent that I have to do it at all', value: 'rebellious' },
     ],
   },
-
-  {
-    id: 'proc_2',
-    dimension: 'procrastination_type',
-    section: 'PROCRASTINATION TYPE',
-    sectionIndex: 2,
-    sectionTotal: 4,
+  { id: 'proc_2', dimension: 'interest_driven', section: 'WHEN YOU DELAY',
     question: 'My motivation depends on whether I find something interesting, not on how important it is.',
-    subtext: 'Answer honestly — there\'s no wrong answer here.',
-    format: 'scale_5',
-    scaleMin: 'Strongly disagree',
-    scaleMax: 'Strongly agree',
-  },
+    subtext: "Answer honestly — there's no wrong answer here.", ...SCALE },
+  { id: 'proc_3', dimension: 'perfectionism_worry', section: 'WHEN YOU DELAY',
+    question: "I avoid tasks because I'm afraid the result won't be good enough.", subtext: null, ...SCALE },
+  { id: 'proc_4', dimension: 'demand_avoidance', section: 'WHEN YOU DELAY',
+    question: "Being told I 'have to' do something makes me want to do it less — even if I chose it myself.", subtext: null, ...SCALE },
 
+  // ─── HOW YOU PLAN ─────────────────────────────────────────────────────────
+  { id: 'tm_structure', dimension: 'time_management', section: 'HOW YOU PLAN',
+    question: "I decide ahead of time what I'll work on and roughly when.", subtext: null, ...SCALE },
+  { id: 'tm_protect', dimension: 'time_management', section: 'HOW YOU PLAN',
+    question: "When I'm focusing, I protect that time — I silence things or say no.", subtext: null, ...SCALE },
+  { id: 'tm_adapt', dimension: 'time_management', section: 'HOW YOU PLAN',
+    question: 'When my plan falls apart, I can rebuild a new one fairly quickly.', subtext: null, ...SCALE },
+  { id: 'ft_1', dimension: 'follow_through', section: 'HOW YOU PLAN',
+    question: 'I finish what I start, even after the exciting part is over.', subtext: null, ...SCALE },
+  { id: 'ft_2', dimension: 'follow_through', section: 'HOW YOU PLAN',
+    question: 'My things and plans are organized enough that I can find what I need.', subtext: null, ...SCALE },
   {
-    id: 'proc_3',
-    dimension: 'procrastination_type',
-    section: 'PROCRASTINATION TYPE',
-    sectionIndex: 3,
-    sectionTotal: 4,
-    question: 'I avoid tasks because I\'m afraid the result won\'t be good enough.',
-    subtext: null,
-    format: 'scale_5',
-    scaleMin: 'Strongly disagree',
-    scaleMax: 'Strongly agree',
-  },
-
-  {
-    id: 'proc_4',
-    dimension: 'procrastination_type',
-    section: 'PROCRASTINATION TYPE',
-    sectionIndex: 4,
-    sectionTotal: 4,
-    question: 'Being told I \'have to\' do something makes me want to do it less — even if I chose it myself.',
-    subtext: null,
-    format: 'scale_5',
-    scaleMin: 'Strongly disagree',
-    scaleMax: 'Strongly agree',
-  },
-
-  // ─── SECTION 4: HABIT TENDENCY ────────────────────────────────────────────
-
-  {
-    id: 'habit_1',
-    dimension: 'habit_tendency',
-    section: 'HABIT TENDENCY',
-    sectionIndex: 1,
-    sectionTotal: 3,
-    question: 'Have you ever kept a habit or resolution that only YOU knew about — no one checking on you?',
+    id: 'acct_1',
+    dimension: 'accountability',
+    section: 'HOW YOU PLAN',
+    question: 'When you want to stick with something, what helps most?',
     subtext: null,
     format: 'single_select',
     options: [
-      { id: 'A', label: 'Yes, easily — I do what I set out to do', value: 'upholder' },
-      { id: 'B', label: 'Sometimes, if I\'m completely convinced it\'s worth it', value: 'questioner' },
-      { id: 'C', label: 'Rarely — I need someone else to know or I lose momentum', value: 'obliger' },
-      { id: 'D', label: 'The concept of keeping a resolution feels like a trap', value: 'rebel' },
+      { id: 'A', label: 'Keeping it to myself', value: 'private' },
+      { id: 'B', label: 'Someone else knowing or checking in', value: 'external' },
+      { id: 'C', label: 'Working alongside someone, even quietly', value: 'body_double' },
+      { id: 'D', label: "Neither makes much difference", value: 'private' },
     ],
   },
-
   {
     id: 'habit_2',
-    dimension: 'habit_tendency',
-    section: 'HABIT TENDENCY',
-    sectionIndex: 2,
-    sectionTotal: 3,
+    dimension: 'demand_response',
+    section: 'HOW YOU PLAN',
     question: 'When asked to do something you think is pointless, what do you do?',
     subtext: null,
     format: 'single_select',
     options: [
-      { id: 'A', label: 'Do it anyway — it\'s expected', value: 'upholder' },
-      { id: 'B', label: 'Ask why and push back if the answer isn\'t satisfying', value: 'questioner' },
+      { id: 'A', label: "Do it anyway — it's expected", value: 'upholder' },
+      { id: 'B', label: "Ask why and push back if the answer isn't satisfying", value: 'questioner' },
       { id: 'C', label: 'Do it to avoid conflict, and quietly resent it', value: 'obliger' },
-      { id: 'D', label: 'Find a way around it, or just don\'t do it', value: 'rebel' },
+      { id: 'D', label: "Find a way around it, or just don't do it", value: 'rebel' },
     ],
   },
-
   {
     id: 'habit_3',
-    dimension: 'habit_tendency',
-    section: 'HABIT TENDENCY',
-    sectionIndex: 3,
-    sectionTotal: 3,
+    dimension: 'system_pattern',
+    section: 'HOW YOU PLAN',
     question: 'What usually happens when you try a new productivity system?',
     subtext: null,
     format: 'single_select',
     options: [
       { id: 'A', label: 'I use it consistently for months', value: 'upholder' },
-      { id: 'B', label: 'I\'m really excited at first, then stop using it within a few weeks', value: 'novelty' },
+      { id: 'B', label: "I'm really excited at first, then stop using it within a few weeks", value: 'novelty' },
       { id: 'C', label: 'I use it sometimes and sometimes forget', value: 'inconsistent' },
-      { id: 'D', label: 'I\'ve never found one that actually works for my brain', value: 'system_failure' },
+      { id: 'D', label: "I've never found one that actually works for my brain", value: 'system_failure' },
     ],
   },
 
-  // ─── SECTION 5: NEURODIVERGENT PATTERNS ──────────────────────────────────
-
+  // ─── YOUR PATTERNS ────────────────────────────────────────────────────────
   {
     id: 'nd_1',
     dimension: 'hyperfocus_tendency',
     section: 'YOUR PATTERNS',
-    sectionIndex: 1,
-    sectionTotal: 4,
     question: 'How often do you lose track of time without realizing it?',
-    subtext: 'Starting a task and suddenly it\'s been 3 hours.',
+    subtext: "Starting a task and suddenly it's been 3 hours.",
     format: 'slider',
     sliderMin: 'Never',
     sliderMax: 'Constantly',
     min: 1,
     max: 5,
   },
-
   {
     id: 'nd_2',
     dimension: 'hyperfocus_tendency',
     section: 'YOUR PATTERNS',
-    sectionIndex: 2,
-    sectionTotal: 4,
-    question: 'When you\'re deeply absorbed in something interesting, how hard is it to stop?',
+    question: "When you're deeply absorbed in something interesting, how hard is it to stop?",
     subtext: null,
     format: 'slider',
     sliderMin: 'Easy to stop',
@@ -305,13 +262,10 @@ export const questions = [
     min: 1,
     max: 5,
   },
-
   {
     id: 'nd_3',
     dimension: 'sensory_sensitivity',
     section: 'YOUR PATTERNS',
-    sectionIndex: 3,
-    sectionTotal: 4,
     question: 'How sensitive are you to your environment — noise, light, temperature, textures?',
     subtext: null,
     format: 'slider',
@@ -320,13 +274,10 @@ export const questions = [
     min: 1,
     max: 5,
   },
-
   {
     id: 'nd_4',
     dimension: 'environment',
     section: 'YOUR PATTERNS',
-    sectionIndex: 4,
-    sectionTotal: 4,
     question: 'What environment do you actually work best in?',
     subtext: null,
     format: 'single_select',
@@ -340,14 +291,15 @@ export const questions = [
   },
 ]
 
-// Total: 20 questions
+export const questions = raw.map((q) => {
+  const inSection = raw.filter((x) => x.section === q.section)
+  return { ...q, sectionIndex: inSection.indexOf(q) + 1, sectionTotal: inSection.length }
+})
+
 export const totalQuestions = questions.length
 
-// Group questions by section for progress display
-export const sections = [
-  { id: 'chronotype', label: 'CHRONOTYPE', count: 5 },
-  { id: 'productivity_style', label: 'PRODUCTIVITY STYLE', count: 4 },
-  { id: 'procrastination_type', label: 'PROCRASTINATION TYPE', count: 4 },
-  { id: 'habit_tendency', label: 'HABIT TENDENCY', count: 3 },
-  { id: 'patterns', label: 'YOUR PATTERNS', count: 4 },
-]
+export const sections = [...new Set(raw.map((q) => q.section))].map((label) => ({
+  id: label.toLowerCase().replace(/[^a-z]+/g, '_'),
+  label,
+  count: raw.filter((q) => q.section === label).length,
+}))

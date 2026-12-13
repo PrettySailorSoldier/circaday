@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion'
 import { useNavigate } from 'react-router-dom'
 import SleepTracker from './SleepTracker'
+import FixedBlocksEditor from './FixedBlocksEditor'
+import { signOut } from '../lib/db'
 import { chronotypeKeyFromArchetypeId, chronotypeKeyFromScore } from '../lib/scoring'
 
 const humanize = (str) => (str ? str.replace(/_/g, ' ') : '')
@@ -27,7 +29,7 @@ function ScoreBar({ label, value, max = 10 }) {
   )
 }
 
-export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
+export default function ProfileTab({ archetype, profile, onChronotypeUpdate, onProfileSaved, toolConfig }) {
   const navigate = useNavigate()
   // The archetype id carries the current chronotype (sleep calibration can update it).
   const chronoKey =
@@ -45,6 +47,18 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
       <div style={styles.header}>
         <p style={styles.tagline}>{archetype?.tagline}</p>
         <h1 style={styles.name}>{archetype?.name}</h1>
+      </div>
+
+      <div style={styles.card}>
+        <p style={styles.cardLabel}>What your plan is based on</p>
+        <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
+          {toolConfig?.dataConfidence === 'data'
+            ? 'Mostly your logged sleep and Mirror sessions. What you actually do now outranks the quiz.'
+            : toolConfig?.dataConfidence === 'mixed'
+              ? 'Your quiz answers plus your sleep log. Logging Mirror sessions will sharpen your focus window.'
+              : 'Your quiz answers so far. Log sleep and Mirror sessions and the plan will adjust to what you actually do.'}
+          {' '}Animal names are nicknames for where you sit on a spectrum, not diagnoses.
+        </p>
       </div>
 
       {/* Chronotype badge */}
@@ -106,15 +120,46 @@ export default function ProfileTab({ archetype, profile, onChronotypeUpdate }) {
         </div>
       )}
 
+      {/* Fixed commitments */}
+      <FixedBlocksEditor profile={profile} onSaved={onProfileSaved} />
+
       {/* Sleep calibration — compares against the chronotype, not the full archetype id */}
       <SleepTracker
         currentArchetypeId={chronoKey}
         onChronotypeUpdate={onChronotypeUpdate}
       />
 
+      {/* Optional ADHD screener link — never a diagnosis */}
+      {(profile?.hyperfocus_tendency >= 7 || profile?.distractibility_score >= 7 || profile?.initiation_difficulty >= 7) && (
+        <div style={styles.card}>
+          <p style={styles.cardLabel}>Curious about ADHD traits?</p>
+          <p style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 8px 0' }}>
+            Some of your answers overlap with common ADHD experiences. That's not a diagnosis. If you want to explore it,
+            the WHO's free 6-question ASRS screener is a starting point, and a clinician can give you a real answer.
+          </p>
+          <a
+            href="https://www.hcp.med.harvard.edu/ncs/asrs.php"
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{ fontFamily: "'Inter', sans-serif", fontSize: '13px', color: 'var(--accent)' }}
+          >
+            ASRS screener (Harvard / WHO) ↗
+          </a>
+        </div>
+      )}
+
       {/* Retake */}
       <button style={styles.retakeBtn} onClick={() => navigate('/quiz')}>
         {hasDimensions ? 'Retake Assessment' : 'Take the Full Assessment'}
+      </button>
+      <button
+        style={{ ...styles.retakeBtn, marginTop: '8px', opacity: 0.7 }}
+        onClick={async () => {
+          await signOut()
+          window.location.href = '/auth'
+        }}
+      >
+        Sign out
       </button>
     </div>
   )

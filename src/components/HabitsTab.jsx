@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { getCurrentUser, getHabits, getHabitLogs, createHabit, toggleHabitLog } from '../lib/db'
+import { localDateStr } from '../lib/dates'
 
 const HABIT_COLORS = [
   '#5b7fa6', // deepFocus blue
@@ -25,7 +26,7 @@ export default function HabitsTab() {
 
   async function loadData() {
     const { data: { user } } = await getCurrentUser()
-    if (!user) return
+    if (!user) { setLoading(false); return }
 
     const [habitsData, logsData] = await Promise.all([
       getHabits(user.id),
@@ -78,13 +79,13 @@ export default function HabitsTab() {
     for (let i = 34; i >= 0; i--) {
       const date = new Date(today)
       date.setDate(today.getDate() - i)
-      days.push(date.toISOString().split('T')[0])
+      days.push(localDateStr(date))
     }
     return days
   }
 
   const days = getLast35Days()
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDateStr()
 
   function isLogged(habitId, date) {
     return logs.some(l => l.habit_id === habitId && l.logged_date === date)
@@ -107,7 +108,7 @@ export default function HabitsTab() {
       {/* Header */}
       <div style={styles.header}>
         <h1 style={styles.title}>Rhythm Tracker</h1>
-        <p style={styles.subtitle}>No streaks. Just patterns.</p>
+        <p style={styles.subtitle}>No streaks. New habits usually take about two months to feel automatic, and the early days count most.</p>
       </div>
 
       {/* Habits list */}
@@ -130,7 +131,7 @@ export default function HabitsTab() {
                 <span style={styles.habitName}>{habit.name}</span>
               </div>
               <span style={styles.habitCount}>
-                {getLogCount(habit.id)} of 35 days
+                {getLogCount(habit.id)} of 35 days · day {Math.max(1, Math.floor((Date.now() - (new Date(habit.created_at).getTime() || Date.now())) / 86400000) + 1)} of building
               </span>
             </div>
 
