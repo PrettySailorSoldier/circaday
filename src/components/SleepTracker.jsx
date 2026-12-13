@@ -254,12 +254,9 @@ export default function SleepTracker({ currentArchetypeId, onChronotypeUpdate })
       const { data: refreshed } = await getSleepLogs(userId, 30)
       if (refreshed) setLogs(refreshed)
 
-      // Check if calibration just completed and trigger callback
-      if (!calibrationComplete && refreshed && refreshed.length >= CALIBRATION_DAYS) {
-        const ct = calculateChronotype(refreshed)
-        if (ct.chronotype && onChronotypeUpdate) {
-          onChronotypeUpdate(ct.chronotype)
-        }
+      // Once calibration is complete, every new log refines the profile
+      if (refreshed && refreshed.length >= CALIBRATION_DAYS && onChronotypeUpdate) {
+        onChronotypeUpdate(calculateChronotype(refreshed))
       }
     } else {
       console.error('Failed to save sleep log:', result.error)

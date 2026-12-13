@@ -3,6 +3,7 @@
 // Rows get a `$id` alias (= id) so components written for Appwrite keep working.
 
 import { supabase } from './supabase'
+import { sleepWindow, sleepCorrectedMSF, chronotypeFromMSF, toClockHours, toDecimalHour, mean, stdDev } from './chronotype'
 
 // ============ HELPERS ============
 
@@ -100,36 +101,55 @@ export async function updateSleepLog(logId: string, updates: any) {
 }
 
 // Pure function — no database calls, safe to use client-side too
-export function calculateChronotype(sleepLogs) {
-  const freeDays = sleepLogs.filter(l => l.is_free_day)
+export function calculateChronotype(sleepLogs: any[]) {
+  const windows = (sleepLogs || [])
+    .map((log) => ({ log, w: sleepWindow(log.bedtime, log.wake_time) }))
+    .filter((x) => x.w !== null)
 
-  if (freeDays.length < 3) {
-    return { chronotype: null, confidence: 'insufficient', freeDaysUsed: freeDays.length, msfsc: null }
+  // Free days only count when no alarm was used (an alarm hides your natural timing)
+  const free = windows.filter((x) => x.log.is_free_day && !x.log.used_alarm)
+  const work = windows.filter((x) => !x.log.is_free_day)
+
+  // Irregular sleep: mid-sleep swings more than 1.5 h (standard deviation) across a week+ of logs
+  const allMids = windows.map((x) => x.w.midUnwrapped)
+  const irregular = allMids.length >= 7 ? stdDev(allMids) > 1.5 : null
+
+  const wakeSource = work.length >= 3 ? work : windows
+  const typicalWakeHour = wakeSource.length >= 3
+    ? Math.round(mean(wakeSource.map((x) => toDecimalHour(x.log.wake_time)))) % 24
+    : null
+
+  if (free.length < 3) {
+    return {
+      chronotype: null,
+      confidence: 'insufficient',
+      freeDaysUsed: free.length,
+      msfsc: null,
+      socialJetlagMin: null,
+      irregular,
+      typicalWakeHour,
+    }
   }
 
-  const midpoints = freeDays.map(log => {
-    const [bedH, bedM] = log.bedtime.split(':').map(Number)
-    const [wakeH, wakeM] = log.wake_time.split(':').map(Number)
-    const bedDecimal = bedH + bedM / 60
-    let wakeDecimal = wakeH + wakeM / 60
-    // Handle crossing midnight
-    if (bedDecimal > wakeDecimal) wakeDecimal += 24
-    return bedDecimal + (wakeDecimal - bedDecimal) / 2
-  })
+  const msf = mean(free.map((x) => x.w.midUnwrapped))
+  const freeDur = mean(free.map((x) => x.w.durationH))
+  const workDur = work.length >= 3 ? mean(work.map((x) => x.w.durationH)) : undefined
+  const msfsc = sleepCorrectedMSF(msf, freeDur, workDur)
+  const socialJetlagMin = work.length >= 3
+    ? Math.round(Math.abs(msf - mean(work.map((x) => x.w.midUnwrapped))) * 60)
+    : null
 
-  const msfsc = midpoints.reduce((a, b) => a + b, 0) / midpoints.length
-  // Normalise to 0-24
-  const normalised = ((msfsc % 24) + 24) % 24
+  const confidence = free.length >= 7 ? 'high' : free.length >= 4 ? 'medium' : 'low'
 
-  let chronotype
-  if (normalised < 3.5) chronotype = 'lion'
-  else if (normalised < 5.0) chronotype = 'bear'
-  else if (normalised < 6.5) chronotype = 'wolf'
-  else chronotype = 'dolphin'
-
-  const confidence = freeDays.length >= 7 ? 'high' : freeDays.length >= 4 ? 'medium' : 'low'
-
-  return { chronotype, confidence, freeDaysUsed: freeDays.length, msfsc: Math.round(normalised * 100) / 100 }
+  return {
+    chronotype: chronotypeFromMSF(msfsc),
+    confidence,
+    freeDaysUsed: free.length,
+    msfsc: toClockHours(msfsc),
+    socialJetlagMin,
+    irregular,
+    typicalWakeHour,
+  }
 }
 
 // ============ PROFILES ============
@@ -166,10 +186,15 @@ export async function updateProfile(userId: string, updates: Record<string, unkn
 }
 
 const DIMENSION_FIELDS = [
-  'chronotype_score', 'productivity_style', 'procrastination_type',
-  'habit_tendency', 'social_jetlag', 'demand_avoidance',
-  'initiation_difficulty', 'hyperfocus_tendency', 'sensory_sensitivity',
-  'structure_preference',
+  'assessment_version',
+  'chronotype_score', 'chronotype_key', 'msf_sc', 'social_jetlag', 'irregular_sleep',
+  'typical_wake_hour', 'sleep_confidence',
+  'productivity_style', 'interruption_style', 'pressure_response', 'structure_preference',
+  'procrastination_type', 'interest_driven', 'perfectionism_worry', 'demand_avoidance',
+  'initiation_difficulty', 'dread_score', 'confidence_score', 'distractibility_score',
+  'tm_structure', 'tm_protect', 'tm_adapt', 'follow_through', 'accountability',
+  'habit_tendency', 'demand_response', 'system_pattern',
+  'hyperfocus_tendency', 'sensory_sensitivity', 'environment_pref',
 ]
 
 // Insert or update this user's profile row

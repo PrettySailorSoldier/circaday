@@ -108,15 +108,26 @@ function MainApp() {
     setActiveTab('mirror')
   }
 
-  async function handleChronotypeUpdate(newChronotype) {
-    if (!profile?.$id || !newChronotype) return
-    // Keep the archetype's modifier, swap only the chronotype half.
-    const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
-    try {
-      await updateProfile(profile.$id, { archetype_id: `${modifier}_${newChronotype}` })
-    } catch (e) {
-      console.error('Failed to update chronotype:', e)
+  // Called by SleepTracker with the full calculateChronotype() result
+  async function handleChronotypeUpdate(result) {
+    if (!profile?.$id || !result) return
+    const updates = {}
+    if (result.msfsc != null) updates.msf_sc = result.msfsc
+    if (result.socialJetlagMin != null) updates.social_jetlag = Math.min(result.socialJetlagMin, 300)
+    if (result.irregular != null) updates.irregular_sleep = result.irregular
+    if (result.typicalWakeHour != null) updates.typical_wake_hour = result.typicalWakeHour
+    if (result.confidence) updates.sleep_confidence = result.confidence
+
+    // Only re-label the chronotype when the sleep data is reasonably confident
+    if (result.chronotype && (result.confidence === 'medium' || result.confidence === 'high')) {
+      const modifier = modifierFromArchetypeId(profile.archetype_id) ?? 'deep_diving'
+      updates.chronotype_key = result.chronotype
+      updates.archetype_id = `${modifier}_${result.chronotype}`
     }
+
+    if (Object.keys(updates).length === 0) return
+    const { error } = await updateProfile(profile.$id, updates)
+    if (error) console.error('Failed to update chronotype:', error)
   }
 
   if (loading) {
