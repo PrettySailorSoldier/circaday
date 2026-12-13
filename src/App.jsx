@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom'
-import { account } from './lib/appwrite'
-import { getProfile, updateProfile } from './lib/db'
+import { getProfile, updateProfile, getCurrentUser } from './lib/db'
 import { modifierFromArchetypeId } from './lib/scoring'
 import Auth from './components/Auth'
 import QuizFlow from './components/QuizFlow'
@@ -186,16 +185,15 @@ export default function App() {
   }, [])
 
   async function checkSession() {
-    try {
-      const user = await account.get()
-      const sessionData = { user: { id: user.$id, ...user } }
-      setSession(sessionData)
-      checkProfile(user.$id)
-    } catch (error) {
+    const { data: { user } } = await getCurrentUser()
+    if (!user) {
       setSession(null)
       setProfile(null)
       setLoading(false)
+      return
     }
+    setSession({ user })
+    checkProfile(user.id)
   }
 
   async function checkProfile(userId) {

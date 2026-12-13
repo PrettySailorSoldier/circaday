@@ -1,7 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { account } from '../lib/appwrite'
-import { createWorkSession, getWorkSessions, deleteWorkSession } from '../lib/db'
+import { createWorkSession, getWorkSessions, deleteWorkSession, getCurrentUser } from '../lib/db'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -668,9 +667,10 @@ export default function MirrorTab({ initialActiveSession, onClearTrigger }) {
   useEffect(() => {
     async function init() {
       try {
-        const user = await account.get()
-        setUserId(user.$id)
-        const data = await getWorkSessions(user.$id, 30)
+        const { data: { user } } = await getCurrentUser()
+        if (!user) return
+        setUserId(user.id)
+        const data = await getWorkSessions(user.id, 30)
         setSessions(data)
 
         // Handle momentum trigger

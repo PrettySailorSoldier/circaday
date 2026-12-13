@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { account } from '../lib/appwrite'
-import { createSleepLog, getSleepLogs, updateSleepLog, calculateChronotype, formatDuration } from '../lib/db'
+import { createSleepLog, getSleepLogs, updateSleepLog, calculateChronotype, formatDuration, getCurrentUser } from '../lib/db'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
 
@@ -183,9 +182,10 @@ export default function SleepTracker({ currentArchetypeId, onChronotypeUpdate })
   useEffect(() => {
     async function init() {
       try {
-        const user = await account.get()
-        setUserId(user.$id)
-        const { data } = await getSleepLogs(user.$id, 30)
+        const { data: { user } } = await getCurrentUser()
+        if (!user) return
+        setUserId(user.id)
+        const { data } = await getSleepLogs(user.id, 30)
         if (data) setLogs(data)
       } catch (e) {
         console.error('SleepTracker init:', e)
