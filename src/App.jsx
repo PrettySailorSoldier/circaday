@@ -19,12 +19,14 @@ import ProfileTab from './components/ProfileTab'
 import MomentumTool from './components/MomentumTool'
 import { useArchetype } from './hooks/useArchetype'
 import { useCurrentPhase } from './hooks/useCurrentPhase'
+import { useToolConfig } from './hooks/useToolConfig'
 
-function Dashboard({ archetype, profile, isSessionActive, onStartSession, onEndSession, onOpenMomentum }) {
+function Dashboard({ archetype, profile, toolConfig, isSessionActive, onStartSession, onEndSession, onOpenMomentum }) {
   const now = new Date()
   const currentHour = now.getHours()
   const currentMinute = now.getMinutes()
-  const currentPhase = useCurrentPhase(archetype?.arcSchedule)
+  const schedule = toolConfig?.schedule?.length ? toolConfig.schedule : (archetype?.arcSchedule || [])
+  const currentPhase = useCurrentPhase(schedule)
 
   return (
     <div style={styles.dashboardContainer}>
@@ -33,38 +35,36 @@ function Dashboard({ archetype, profile, isSessionActive, onStartSession, onEndS
           {now.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }).toUpperCase()}
         </span>
         <h1 style={styles.greetingText}>Good {getTimeOfDay()}</h1>
+        {toolConfig?.peakSource === 'mirror' && toolConfig.peakWindow && (
+          <p style={styles.adaptNote}>
+            Deep focus follows your measured peak ({toolConfig.peakWindow.count} sessions)
+          </p>
+        )}
       </div>
 
       <CircadianClock
-        arcSchedule={archetype?.arcSchedule || []}
+        arcSchedule={schedule}
         currentHour={currentHour}
         currentMinute={currentMinute}
         isSessionActive={isSessionActive}
       />
-      
+
       {isSessionActive ? (
-        <DaySchedule 
-          arcSchedule={archetype?.arcSchedule} 
-          currentPhase={currentPhase} 
-          onEndSession={onEndSession} 
+        <DaySchedule
+          arcSchedule={schedule}
+          currentPhase={currentPhase}
+          onEndSession={onEndSession}
         />
       ) : (
         <div style={{ width: '100%', maxWidth: '280px', display: 'flex', flexDirection: 'column', gap: '12px', alignItems: 'center' }}>
           {currentPhase && <PhaseCard phase={currentPhase} />}
-          <button 
+          <button
             style={styles.startSessionBtn}
-            onClick={() => onStartSession({ 
-              schedule: archetype?.arcSchedule, 
-              archetype: archetype?.name 
-            })}
+            onClick={() => onStartSession({ schedule, archetype: archetype?.name })}
           >
             Start Guided Session
           </button>
-          
-          <button 
-            style={styles.momentumBtn}
-            onClick={onOpenMomentum}
-          >
+          <button style={styles.momentumBtn} onClick={onOpenMomentum}>
             🚀 Momentum
           </button>
         </div>
@@ -83,6 +83,7 @@ function getTimeOfDay() {
 function MainApp() {
   const [activeTab, setActiveTab] = useState('dashboard')
   const { archetype, profile, loading } = useArchetype()
+  const { config: toolConfig } = useToolConfig(profile)
   
   // Session State Lifted
   const [isSessionActive, setIsSessionActive] = useState(false)
@@ -154,6 +155,7 @@ function MainApp() {
           <Dashboard 
             archetype={archetype} 
             profile={profile} 
+            toolConfig={toolConfig}
             isSessionActive={isSessionActive}
             onStartSession={handleStartSession}
             onEndSession={handleEndSession}
@@ -310,6 +312,12 @@ const styles = {
     fontWeight: '400',
     color: 'var(--text-primary)',
     margin: 0
+  },
+  adaptNote: {
+    fontFamily: "'Inter', sans-serif",
+    fontSize: '11px',
+    color: 'var(--text-muted)',
+    margin: '6px 0 0 0'
   },
   startSessionBtn: {
     backgroundColor: 'var(--accent)',
